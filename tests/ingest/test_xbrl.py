@@ -87,3 +87,14 @@ def test_tag_chosen_per_year_and_year_gaps_reported(sample):
     tags = {f.fiscal_year: f.xbrl_tag for f in got if f.metric == "revenue"}
     assert tags == {2023: "Revenues", 2024: "RevenueFromContractWithCustomerExcludingAssessedTax"}
     assert "net_income FY2023" in missing and "net_income" not in missing
+
+
+def test_total_revenues_win_over_contract_revenue(sample):
+    # Walmart: net sales (contract revenue) 706,413 + membership income = total revenues 713,163
+    facts = copy.deepcopy(sample.facts)
+    gaap = facts["facts"]["us-gaap"]
+    gaap["Revenues"] = copy.deepcopy(gaap["RevenueFromContractWithCustomerExcludingAssessedTax"])
+    for p in gaap["Revenues"]["units"]["USD"]:
+        p["val"] += 1_000
+    rev = [f for f in _extract(SimpleNamespace(facts=facts, filings=FILINGS))[0] if f.metric == "revenue"]
+    assert rev and {f.xbrl_tag for f in rev} == {"Revenues"}

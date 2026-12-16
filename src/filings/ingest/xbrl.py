@@ -7,7 +7,8 @@ from filings.ingest.edgar_client import FilingRef
 
 # canonical metric -> (unit, us-gaap tags in priority order). First tag with any qualifying value wins.
 METRICS: dict[str, tuple[str, list[str]]] = {
-    "revenue": ("USD", ["RevenueFromContractWithCustomerExcludingAssessedTax", "Revenues",
+    "revenue": ("USD", ["Revenues",  # total line; contract revenue can exclude e.g. Walmart's membership income
+                        "RevenueFromContractWithCustomerExcludingAssessedTax",
                         "SalesRevenueNet", "RevenuesNetOfInterestExpense"]),
     "cost_of_revenue": ("USD", ["CostOfRevenue", "CostOfGoodsAndServicesSold"]),
     "gross_profit": ("USD", ["GrossProfit"]),
