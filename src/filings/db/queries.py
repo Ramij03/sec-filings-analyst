@@ -144,3 +144,22 @@ def get_facts(conn: psycopg.Connection, tickers: list[str], years: list[int], me
            where co.ticker = any(%s) and f.fiscal_year = any(%s) and f.metric = any(%s) and f.fiscal_period = 'FY'
            order by co.ticker, f.metric, f.fiscal_year""", (tickers, years, metrics)).fetchall()
     return [FactRow(*r) for r in rows]
+
+
+def text_search(conn: psycopg.Connection, query: str, k: int, ticker: str | None = None,
+                fiscal_year: int | None = None, section: str | None = None,
+                embedding_model: str | None = None) -> list[ChunkHit]:
+    """Postgres full-text search. Words are OR-ed (plainto_tsquery ANDs them, which fails on long questions)."""
+    rows = conn.execute(
+        """with q as (select nullif(replace(plainto_tsquery('english', %(q)s)::text, ' & ', ' | '), '')::tsquery as tq)
+           select ch.content_hash, ch.accession, co.ticker, f.fiscal_year, ch.section, ch.text,
+                  ts_rank_cd(ch.tsv, q.tq), f.url
+           from q, chunks ch join filings f using (accession) join companies co using (cik)
+           where q.tq is not null and ch.tsv @@ q.tq
+             and (%(ticker)s::text is null or co.ticker = %(ticker)s)
+             and (%(year)s::int is null or f.fiscal_year = %(year)s)
+             and (%(section)s::text is null or ch.section = %(section)s)
+             and (%(model)s::text is null or ch.embedding_model = %(model)s)
+           order by 7 desc, ch.content_hash limit %(k)s""",
+        {"q": query, "k": k, "ticker": ticker, "year": fiscal_year, "section": section, "model": embedding_model})
+    return [ChunkHit(*r) for r in rows]
