@@ -1,4 +1,6 @@
 import os
+import time
+from collections import deque
 from typing import Protocol
 
 from langchain_google_genai import GoogleGenerativeAIEmbeddings
@@ -20,19 +22,68 @@ class OpenAIEmbedder:
 
 
 class GeminiEmbedder:
-    """Gemini embeddings truncated to the schema's vector size (Matryoshka dims, e.g. 1536 of 3072)."""
+    """Gemini embeddings truncated to the schema's vector size (Matryoshka dims, e.g. 1536 of 3072).
 
-    def __init__(self, model: str, dim: int, batch_size: int = 100):
-        self._client = GoogleGenerativeAIEmbeddings(model=f"models/{model}",
-                                                    google_api_key=os.environ.get("GEMINI_API_KEY"))
-        self._dim, self._batch = dim, batch_size
+    Paced to a tokens-per-minute budget (the free tier allows 30k/min) and retried on quota errors.
+    """
+
+    QUOTA_RETRIES = 6
+    QUOTA_WAIT_S = 30
+
+    def __init__(self, model: str, dim: int, tokens_per_minute: int = 30_000, max_batch_tokens: int = 20_000,
+                 client=None, clock=time.monotonic, sleep=time.sleep):
+        self._client = client or GoogleGenerativeAIEmbeddings(model=f"models/{model}",
+                                                              google_api_key=os.environ.get("GEMINI_API_KEY"))
+        self._dim, self._tpm, self._max_batch = dim, tokens_per_minute, max_batch_tokens
+        self._clock, self._sleep = clock, sleep
+        self._sent: deque[tuple[float, int]] = deque()  # (time, tokens) in the last minute
+
+    @staticmethod
+    def _tokens(text: str) -> int:
+        return len(text) // 3 + 1  # conservative estimate (English averages ~4 chars/token)
+
+    def _batches(self, texts: list[str]) -> list[list[str]]:
+        batches, cur, cur_tokens = [], [], 0
+        for t in texts:
+            n = self._tokens(t)
+            if cur and cur_tokens + n > self._max_batch:
+                batches.append(cur)
+                cur, cur_tokens = [], 0
+            cur.append(t)
+            cur_tokens += n
+        return batches + ([cur] if cur else [])
+
+    def _wait_for_budget(self, tokens: int) -> None:
+        while True:
+            now = self._clock()
+            while self._sent and now - self._sent[0][0] >= 60:
+                self._sent.popleft()
+            if not self._sent or sum(n for _, n in self._sent) + tokens <= self._tpm:
+                return
+            self._sleep(60 - (now - self._sent[0][0]) + 0.5)
+
+    def _embed_batch(self, batch: list[str]) -> list[list[float]]:
+        for attempt in range(self.QUOTA_RETRIES):
+            try:
+                # shortcut: same task type for documents and queries; try RETRIEVAL_DOCUMENT/QUERY if evals show a gap.
+                return self._client.embed_documents(batch, batch_size=len(batch), output_dimensionality=self._dim)
+            except Exception as e:
+                if "RESOURCE_EXHAUSTED" not in str(e) or attempt == self.QUOTA_RETRIES - 1:
+                    raise
+                self._sleep(self.QUOTA_WAIT_S)
 
     def embed(self, texts: list[str]) -> list[list[float]]:
-        # shortcut: same task type for documents and queries; try RETRIEVAL_DOCUMENT/QUERY if evals show a gap.
-        return self._client.embed_documents(texts, batch_size=self._batch, output_dimensionality=self._dim)
+        out = []
+        for batch in self._batches(texts):
+            tokens = sum(self._tokens(t) for t in batch)
+            self._wait_for_budget(tokens)
+            out += self._embed_batch(batch)
+            self._sent.append((self._clock(), tokens))
+        return out
 
 
 def make_embedder(settings: Settings) -> Embedder:
     if settings.embedding_model.startswith("gemini"):
-        return GeminiEmbedder(settings.embedding_model, settings.embedding_dim)
+        return GeminiEmbedder(settings.embedding_model, settings.embedding_dim,
+                              tokens_per_minute=int(os.environ.get("EMBED_TOKENS_PER_MINUTE", "30000")))
     return OpenAIEmbedder(settings.embedding_model)

@@ -27,3 +27,50 @@ def test_gemini_embedder_requests_schema_dimension(monkeypatch):
 def test_openai_embedder_still_selected(monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "test")
     assert isinstance(make_embedder(replace(BASE, embedding_model="text-embedding-3-small")), OpenAIEmbedder)
+
+
+class FakeGemini:
+    def __init__(self, fail_first: int = 0):
+        self.batches, self.fail_first = [], fail_first
+
+    def embed_documents(self, texts, batch_size=100, output_dimensionality=None):
+        if self.fail_first:
+            self.fail_first -= 1
+            raise RuntimeError("429 RESOURCE_EXHAUSTED: EmbedContentTokensPerMinute")
+        self.batches.append(list(texts))
+        return [[0.1] * output_dimensionality for _ in texts]
+
+
+class Clock:
+    def __init__(self):
+        self.now, self.slept = 0.0, []
+
+    def sleep(self, s):
+        self.slept.append(s)
+        self.now += s
+
+
+def _embedder(client, clock, tpm=1000, max_batch=400):
+    return GeminiEmbedder("gemini-embedding-001", 8, tokens_per_minute=tpm, max_batch_tokens=max_batch,
+                          client=client, clock=lambda: clock.now, sleep=clock.sleep)
+
+
+def test_batches_stay_under_token_budget_and_keep_order():
+    client, clock = FakeGemini(), Clock()
+    texts = [f"t{i} " + "x" * 290 for i in range(10)]  # ~100 estimated tokens each
+    out = _embedder(client, clock).embed(texts)
+    assert len(out) == 10 and len(out[0]) == 8
+    assert [t for b in client.batches for t in b] == texts
+    assert all(sum(len(t) for t in b) // 3 <= 400 for b in client.batches)
+
+
+def test_waits_when_minute_budget_is_used_up():
+    client, clock = FakeGemini(), Clock()
+    _embedder(client, clock, tpm=500, max_batch=400).embed(["x" * 900] * 4)  # ~300 tokens each
+    assert clock.slept and clock.now >= 60  # had to wait for the window to roll over
+
+
+def test_retries_after_quota_error():
+    client, clock = FakeGemini(fail_first=2), Clock()
+    out = _embedder(client, clock).embed(["hello"])
+    assert len(out) == 1 and len(clock.slept) >= 2
