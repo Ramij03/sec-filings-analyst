@@ -4,7 +4,7 @@ import json
 from psycopg_pool import ConnectionPool
 
 from filings.api.guards import Budget, RateLimiter
-from filings.api.service import AskService, configure_conn
+from filings.api.service import AskService, make_pool
 from filings.config import Settings
 from filings.db.queries import catalog
 from filings.graph.graph import Deps
@@ -23,7 +23,7 @@ def metric_plan(**kw):
 
 
 def open_pool() -> ConnectionPool:
-    return ConnectionPool(TEST_DB, min_size=1, max_size=4, configure=configure_conn, open=True)
+    return make_pool(TEST_DB, max_size=4)  # same settings as production
 
 
 def make_service(conn, pool, responses=(GOOD,), planner=None, settings=SETTINGS, embedder=None,

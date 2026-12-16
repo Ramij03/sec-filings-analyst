@@ -44,6 +44,12 @@ class RateLimiter:
                     del self._hits[k]
             return None
 
+    def refund(self, key: str) -> None:
+        """Un-count the last allowed hit (the request was refused before doing any work)."""
+        with self._lock:
+            if hits := self._hits.get(key):
+                hits.pop()
+
 
 class Budget:
     """Daily spend cap. Each request reserves the most it may cost before it starts, so a burst of

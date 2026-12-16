@@ -25,22 +25,23 @@ CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' 
        "base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 
 
+NO_NUL = r"^[^\x00]*$"  # Postgres text cannot hold NUL
+
+
 class AskIn(BaseModel):
-    question: str = Field(max_length=5000)  # hard payload bound; the configured limit is checked below
+    question: str = Field(max_length=5000, pattern=NO_NUL)  # hard payload bound; the configured limit is checked below
 
 
 class FeedbackIn(BaseModel):
     request_id: uuid.UUID
     rating: Literal["up", "down"]
-    comment: str = Field("", max_length=500)
+    comment: str = Field("", max_length=500, pattern=NO_NUL)
 
 
 def build_service():
     """Real dependencies, loaded once at startup."""
-    from psycopg_pool import ConnectionPool
-
     from filings.api.guards import Budget, RateLimiter
-    from filings.api.service import configure_conn, utc_midnight
+    from filings.api.service import make_pool, utc_midnight
     from filings.config import load_settings
     from filings.db.connection import connect
     from filings.db.migrate import migrate
@@ -55,10 +56,9 @@ def build_service():
     conn = connect(s.database_url, register_vector=False)
     migrate(conn)
     conn.close()
-    pool = ConnectionPool(s.database_url, min_size=1, max_size=s.max_concurrent + 2, configure=configure_conn,
-                          check=ConnectionPool.check_connection, open=True)
+    pool = make_pool(s.database_url, max_size=s.max_concurrent + 2)
     with pool.connection() as conn:
-        deps = with_conn(make_deps(s, cfg, conn, wait=False), None)  # each request borrows its own connection
+        deps = with_conn(make_deps(s, cfg, conn, serving=True), None)  # each request borrows its own connection
         spent = spent_since(conn, utc_midnight())
     if s.daily_spend_cap_usd > 0 and s.price_input_per_mtok == 0 and s.price_output_per_mtok == 0:
         log.warning("spend_cap_inactive: PRICE_INPUT_PER_MTOK and PRICE_OUTPUT_PER_MTOK are 0, so the daily cap "

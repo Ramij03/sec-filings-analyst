@@ -123,14 +123,24 @@ def test_serving_chain_does_not_wait(monkeypatch):
     monkeypatch.setattr(llm_mod, "_one", lambda m, **kw: QuotaExhausted(responses=["x"]))
     monkeypatch.setattr(llm_mod, "patient", lambda llm, **kw: pytest.fail("serving chains must not wait"))
     with pytest.raises(RuntimeError, match="RESOURCE_EXHAUSTED"):
-        llm_mod.chat_model(BASE, wait=False).invoke("hi")
-    llm_mod.judge_model(BASE, wait=False)
+        llm_mod.chat_model(BASE, serving=True).invoke("hi")
+    llm_mod.judge_model(BASE, serving=True)
 
 
-def test_output_tokens_capped(monkeypatch):
+def test_serving_models_are_capped_and_give_up_fast(monkeypatch):
+    from filings.llm import chat_model
     for k in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY"):
         monkeypatch.setenv(k, "test")
-    capped = replace(BASE, max_output_tokens=321)
-    assert build_chain(capped).max_tokens == 321
-    assert build_chain(replace(capped, chat_model="claude-sonnet-5-5")).max_tokens == 321
-    assert build_chain(replace(capped, chat_model="gemini-3.5-flash-lite")).max_output_tokens == 321
+    s = replace(BASE, max_output_tokens=321, request_timeout_s=60)
+    gpt = chat_model(s, serving=True)
+    assert (gpt.max_tokens, gpt.request_timeout, gpt.max_retries) == (321, 20, 0)
+    claude = chat_model(replace(s, chat_model="claude-sonnet-5-5"), serving=True)
+    assert (claude.max_tokens, claude.default_request_timeout, claude.max_retries) == (321, 20, 0)
+    gemini = chat_model(replace(s, chat_model="gemini-3.5-flash-lite"), serving=True)
+    assert (gemini.max_output_tokens, gemini.timeout, gemini.max_retries) == (321, 20, 0)
+
+
+def test_eval_chain_keeps_plan_2_settings(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "test")
+    llm = build_chain(replace(BASE, max_output_tokens=321))
+    assert llm.max_tokens is None and llm.request_timeout == 60 and llm.max_retries == 3

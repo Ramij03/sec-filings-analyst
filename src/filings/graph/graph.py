@@ -116,9 +116,11 @@ def _summary(node: str, update: dict) -> dict:
     return {}
 
 
-def graph_events(question: str, graph, config: dict | None = None) -> Iterator[dict]:
-    """One event per finished node, then the answer. Only `respond` decides what text the user sees."""
-    started, usage = time.monotonic(), UsageMetadataCallbackHandler()
+def graph_events(question: str, graph, config: dict | None = None,
+                 usage: UsageMetadataCallbackHandler | None = None) -> Iterator[dict]:
+    """One event per finished node, then the answer. Only `respond` decides what text the user sees.
+    Pass `usage` to read the tokens spent so far if the run is cut short."""
+    started, usage = time.monotonic(), usage or UsageMetadataCallbackHandler()
     cfg = {**(config or {}), "callbacks": [usage]}
     last, s = started, {}
     for mode, chunk in graph.stream({"question": question}, config=cfg, stream_mode=["updates", "values"]):
@@ -152,16 +154,16 @@ def _answer(s: GraphState, usage: UsageMetadataCallbackHandler, started: float) 
         models=sorted(tokens), issues=list(s.get("issues") or []))
 
 
-def make_deps(settings: Settings, cfg: GraphConfig, conn: psycopg.Connection, wait: bool = True) -> Deps:
+def make_deps(settings: Settings, cfg: GraphConfig, conn: psycopg.Connection, serving: bool = False) -> Deps:
     """Load models and chains once. The API swaps in a pooled connection per request (dataclasses.replace)."""
     from filings.db.queries import catalog
     from filings.ingest.embed import make_embedder
     from filings.llm import chat_model, judge_model, structured_model
     from filings.retrieval.rerank import make_reranker
 
-    return Deps(conn, chat_model(settings, wait), structured_model(settings, QueryPlan, wait), make_embedder(settings),
-                make_reranker(settings) if cfg.rerank else None,
-                judge_model(settings, wait) if settings.verify_judge and cfg.verify_judge else None, catalog(conn))
+    return Deps(conn, chat_model(settings, serving), structured_model(settings, QueryPlan, serving),
+                make_embedder(settings), make_reranker(settings) if cfg.rerank else None,
+                judge_model(settings, serving) if settings.verify_judge and cfg.verify_judge else None, catalog(conn))
 
 
 def with_conn(deps: Deps, conn: psycopg.Connection) -> Deps:

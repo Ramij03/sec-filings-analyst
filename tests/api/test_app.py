@@ -113,7 +113,8 @@ def test_slow_answer_times_out(seeded_db, pool):
     ev = events(client_for(svc).post("/ask", json={"question": "q"}))
     assert ev == [{"type": "error", "detail": TIMED_OUT}]
     wait_idle(svc)
-    assert seeded_db.execute("select error, cost_usd::float from query_log").fetchall() == [("timeout", pytest.approx(0.05))]
+    # the planner reported no tokens before the cut-off, so nothing is charged
+    assert seeded_db.execute("select error, cost_usd::float from query_log").fetchall() == [("timeout", 0.0)]
 
 
 def test_sql_error_does_not_break_the_next_request(seeded_db, pool, monkeypatch):
@@ -150,3 +151,92 @@ def test_question_length_is_validated(seeded_db, pool):
     assert c.post("/ask", json={"question": "   "}).status_code == 422
     assert c.post("/ask", json={"question": "x" * 501}).status_code == 422
     assert llm.calls == 0
+
+
+def test_cached_answers_do_not_use_up_the_rate_limit(seeded_db, pool):
+    svc, _ = make_service(seeded_db, pool, limiter=RateLimiter(1, 100))
+    c = client_for(svc)
+    c.post("/ask", json={"question": "q"})
+    for _ in range(3):
+        assert events(c.post("/ask", json={"question": "q"}))[0]["cached"] is True
+    assert c.post("/ask", json={"question": "q2"}).status_code == 429
+
+
+def test_busy_refusal_does_not_use_up_the_rate_limit(seeded_db, pool):
+    svc, _ = make_service(seeded_db, pool, limiter=RateLimiter(1, 100))
+    c = client_for(svc)
+    for _ in range(SETTINGS.max_concurrent):
+        svc.sem.acquire()
+    assert c.post("/ask", json={"question": "q"}).status_code == 503
+    for _ in range(SETTINGS.max_concurrent):
+        svc.sem.release()
+    assert c.post("/ask", json={"question": "q"}).status_code == 200
+
+
+def test_cache_key_changes_with_judge_model_and_pipeline_version(seeded_db, pool, monkeypatch):
+    from dataclasses import replace
+    import filings.api.service as service_mod
+    a, _ = make_service(seeded_db, pool)
+    b, _ = make_service(seeded_db, pool, settings=replace(SETTINGS, judge_model="another-judge"))
+    assert a.cache_key("q") != b.cache_key("q")
+    monkeypatch.setattr(service_mod, "PIPELINE_VERSION", "next")
+    c, _ = make_service(seeded_db, pool)
+    assert a.cache_key("q") != c.cache_key("q")
+
+
+def test_no_transaction_is_held_while_models_run(seeded_db, pool):
+    import psycopg
+    from tests.conftest import TEST_DB
+    from tests.fakes import ScriptedChat
+
+    seen, fixture_pid = [], seeded_db.info.backend_pid  # the test's own connection is not the service's
+
+    class Watching(ScriptedChat):
+        def _generate(self, messages, stop=None, run_manager=None, **kwargs):
+            with psycopg.connect(TEST_DB, autocommit=True) as c:
+                seen.append(c.execute("select count(*) from pg_stat_activity where datname = current_database()"
+                                      " and state like 'idle in transaction%%' and pid <> %s",
+                                      (fixture_pid,)).fetchone()[0])
+            return super()._generate(messages, stop=stop, run_manager=run_manager, **kwargs)
+
+    svc, _ = make_service(seeded_db, pool)
+    svc.deps = replace_llm(svc.deps, Watching(responses=[GOOD]))
+    assert events(client_for(svc).post("/ask", json={"question": "q"}))[-1]["answer"]["verified"] is True
+    assert seen == [0]
+
+
+def replace_llm(deps, llm):
+    from dataclasses import replace
+    return replace(deps, llm=llm)
+
+
+def test_failed_request_is_charged_what_it_used(seeded_db, pool, monkeypatch):
+    import filings.graph.graph as g
+
+    def broken(*a, **k):
+        raise RuntimeError("verify broke")
+
+    monkeypatch.setattr(g, "verify_answer", broken)
+    svc, _ = make_service(seeded_db, pool)
+    assert events(client_for(svc).post("/ask", json={"question": "q"}))[-1] == {"type": "error", "detail": FAILED}
+    assert seeded_db.execute("select error, cost_usd::float from query_log").fetchall() == [
+        ("RuntimeError", pytest.approx(0.00002))]  # the one generate call (10 in, 5 out), not the reservation
+    assert svc.budget.spent == pytest.approx(0.00002)
+
+
+def test_cost_above_the_reservation_is_logged(seeded_db, pool, caplog):
+    import logging
+    from dataclasses import replace
+    svc, _ = make_service(seeded_db, pool, settings=replace(SETTINGS, extra_cost_per_question_usd=0.2),
+                          budget=Budget(10.0, 0.05))
+    with caplog.at_level(logging.WARNING, logger="filings.api.service"):
+        client_for(svc).post("/ask", json={"question": "q"})
+    assert "cost_over_reservation" in caplog.text
+
+
+def test_nul_bytes_are_rejected(seeded_db, pool):
+    svc, llm = make_service(seeded_db, pool)
+    c = client_for(svc)
+    assert c.post("/ask", json={"question": "revenue\x00?"}).status_code == 422
+    rid = events(c.post("/ask", json={"question": "q"}))[-1]["request_id"]
+    assert c.post("/feedback", json={"request_id": rid, "rating": "up", "comment": "a\x00b"}).status_code == 422
