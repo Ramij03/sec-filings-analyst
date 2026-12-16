@@ -73,3 +73,15 @@ class SpyChatModel(FakeListChatModel):
     def _call(self, messages, stop=None, run_manager=None, **kwargs):
         self.last_prompt = "\n".join(str(m.content) for m in messages)
         return super()._call(messages, stop=stop, run_manager=run_manager, **kwargs)
+
+
+class FakeReranker:
+    """Scores a text by how often it contains `keyword`."""
+    name = "fake-reranker"
+
+    def __init__(self, keyword: str = "supply"):
+        self.keyword, self.calls = keyword, 0
+
+    def score(self, query: str, texts: list[str]) -> list[float]:
+        self.calls += 1
+        return [float(t.lower().count(self.keyword)) for t in texts]
