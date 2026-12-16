@@ -1,10 +1,12 @@
 """All SQL lives here. Parameterized queries only."""
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
 from pgvector import Vector
 import psycopg
+from psycopg import sql
+from psycopg.types.json import Jsonb
 
 from filings.ingest.chunking import Chunk
 from filings.ingest.edgar_client import FilingRef
@@ -163,3 +165,45 @@ def text_search(conn: psycopg.Connection, query: str, k: int, ticker: str | None
            order by 7 desc, ch.content_hash limit %(k)s""",
         {"q": query, "k": k, "ticker": ticker, "year": fiscal_year, "section": section, "model": embedding_model})
     return [ChunkHit(*r) for r in rows]
+
+
+# --- serving: answer cache, query log, feedback, readiness ---
+
+def cache_get(conn: psycopg.Connection, key: str, ttl_days: int) -> dict | None:
+    row = conn.execute("select response from answer_cache where key = %s"
+                       " and created_at > now() - make_interval(days => %s)", (key, ttl_days)).fetchone()
+    return row[0] if row else None
+
+
+def cache_put(conn: psycopg.Connection, key: str, response: dict) -> None:
+    conn.execute("insert into answer_cache (key, response) values (%s, %s) on conflict (key)"
+                 " do update set response = excluded.response, created_at = now()", (key, Jsonb(response)))
+
+
+LOG_COLUMNS = ("request_id", "question", "plan", "answer", "verified", "abstained", "cached", "latency_ms", "tokens",
+               "input_tokens", "output_tokens", "cost_usd", "models", "node_ms", "error")
+_JSON_COLUMNS = ("plan", "node_ms")
+
+
+def log_query(conn: psycopg.Connection, row: dict) -> None:
+    cols = [c for c in LOG_COLUMNS if c in row]  # allowlisted names only
+    vals = [Jsonb(row[c]) if c in _JSON_COLUMNS and row[c] is not None else row[c] for c in cols]
+    conn.execute(sql.SQL("insert into query_log ({}) values ({})").format(
+        sql.SQL(", ").join(map(sql.Identifier, cols)), sql.SQL(", ").join(sql.Placeholder() * len(cols))), vals)
+
+
+def set_feedback(conn: psycopg.Connection, request_id: str, rating: str, comment: str) -> bool:
+    cur = conn.execute("update query_log set feedback = %s, feedback_comment = %s where request_id = %s",
+                       (rating, comment, request_id))
+    return cur.rowcount == 1
+
+
+def spent_since(conn: psycopg.Connection, since: datetime) -> float:
+    return float(conn.execute("select coalesce(sum(cost_usd), 0) from query_log where created_at >= %s",
+                              (since,)).fetchone()[0])
+
+
+def has_chunks(conn: psycopg.Connection, embedding_model: str) -> bool:
+    """Search compares only vectors from the configured model: none means text search alone (not ready)."""
+    return conn.execute("select exists(select 1 from chunks where embedding_model = %s)",
+                        (embedding_model,)).fetchone()[0]
