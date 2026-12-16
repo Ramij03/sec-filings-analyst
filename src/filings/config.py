@@ -17,6 +17,17 @@ class Settings:
     judge_model: str = ""  # empty: use chat_model
     rerank_model: str = "Alibaba-NLP/gte-reranker-modernbert-base"  # "none" disables reranking
     verify_judge: bool = True
+    # serving (API) guards
+    daily_spend_cap_usd: float = 5.0
+    max_cost_per_request_usd: float = 0.05     # reserved per request so a burst cannot overshoot the cap
+    extra_cost_per_question_usd: float = 0.0   # paid embedding + rerank calls, which token counts miss
+    rate_limit_per_minute: int = 5
+    rate_limit_per_day: int = 50
+    max_concurrent: int = 2
+    request_timeout_s: float = 90.0
+    cache_ttl_days: int = 30
+    max_output_tokens: int = 2048
+    max_question_chars: int = 500
 
 
 def load_settings() -> Settings:
@@ -36,4 +47,14 @@ def load_settings() -> Settings:
         judge_model=env.get("JUDGE_MODEL") or env.get("CHAT_MODEL", "gpt-6-luna"),
         rerank_model=env.get("RERANK_MODEL", "Alibaba-NLP/gte-reranker-modernbert-base"),
         verify_judge=env.get("VERIFY_JUDGE", "true").strip().lower() not in ("false", "0", "no", "off"),
+        daily_spend_cap_usd=float(env.get("DAILY_SPEND_CAP_USD", "5")),
+        max_cost_per_request_usd=float(env.get("MAX_COST_PER_REQUEST_USD", "0.05")),
+        extra_cost_per_question_usd=float(env.get("EXTRA_COST_PER_QUESTION_USD", "0")),
+        rate_limit_per_minute=int(env.get("RATE_LIMIT_PER_MINUTE", "5")),
+        rate_limit_per_day=int(env.get("RATE_LIMIT_PER_DAY", "50")),
+        max_concurrent=int(env.get("MAX_CONCURRENT", "2")),
+        request_timeout_s=float(env.get("REQUEST_TIMEOUT_S", "90")),
+        cache_ttl_days=int(env.get("CACHE_TTL_DAYS", "30")),
+        max_output_tokens=int(env.get("MAX_OUTPUT_TOKENS", "2048")),
+        max_question_chars=int(env.get("MAX_QUESTION_CHARS", "500")),
     )

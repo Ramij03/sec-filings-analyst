@@ -1,7 +1,7 @@
 """The query graph: plan → fetch_metrics → (retrieve_text) → generate → verify → respond."""
 import time
-from dataclasses import dataclass
-from typing import Callable, TypedDict
+from dataclasses import dataclass, replace
+from typing import Callable, Iterator, TypedDict
 
 import psycopg
 from langchain_core.callbacks import UsageMetadataCallbackHandler
@@ -99,9 +99,45 @@ def build_graph(deps: Deps, cfg: GraphConfig):
     return g.compile()
 
 
-def graph_answer(question: str, graph) -> Answer:
+def _summary(node: str, update: dict) -> dict:
+    """What the UI's reasoning panel shows for a finished node; never the draft text (it is not verified yet)."""
+    if node == "plan":
+        return {"plan": update["plan"].model_dump()}
+    if node == "fetch_metrics":
+        b = update["bundle"]
+        return {"facts": len(b.facts), "missing": [f"{t} {m} FY{y}" for t, m, y in b.missing]}
+    if node == "retrieve_text":
+        return {"chunks": [{"ticker": c.ticker, "fiscal_year": c.fiscal_year, "section": c.section}
+                           for c in update["chunks"]]}
+    if node == "generate":
+        return {"attempt": update["attempts"]}
+    if node == "verify":
+        return {"issues": update["issues"]}
+    return {}
+
+
+def graph_events(question: str, graph, config: dict | None = None) -> Iterator[dict]:
+    """One event per finished node, then the answer. Only `respond` decides what text the user sees."""
     started, usage = time.monotonic(), UsageMetadataCallbackHandler()
-    s = graph.invoke({"question": question}, config={"callbacks": [usage]})
+    cfg = {**(config or {}), "callbacks": [usage]}
+    last, s = started, {}
+    for mode, chunk in graph.stream({"question": question}, config=cfg, stream_mode=["updates", "values"]):
+        if mode == "values":
+            s = chunk
+            continue
+        for node, update in chunk.items():
+            now = time.monotonic()
+            yield {"type": "node", "node": node, "ms": int((now - last) * 1000), **_summary(node, update or {})}
+            last = now
+    yield {"type": "answer", "answer": _answer(s, usage, started)}
+
+
+def graph_answer(question: str, graph) -> Answer:
+    *_, final = graph_events(question, graph)
+    return final["answer"]
+
+
+def _answer(s: GraphState, usage: UsageMetadataCallbackHandler, started: float) -> Answer:
     tokens = usage.usage_metadata  # {served model name: usage}
     facts = s["bundle"].facts
     return Answer(
@@ -113,20 +149,28 @@ def graph_answer(question: str, graph) -> Answer:
         plan=s["plan"].model_dump(), verified=s["verified"],
         metrics_table=[{"id": f.id, "ticker": f.ticker, "metric": f.metric, "fiscal_year": f.fiscal_year,
                         "value": str(f.value), "unit": f.unit, "snippet": f.snippet} for f in facts],
-        models=sorted(tokens))
+        models=sorted(tokens), issues=list(s.get("issues") or []))
 
 
-def make_system(settings: Settings, cfg: GraphConfig = GraphConfig()) -> Callable[[str], Answer]:
-    """Wire the real dependencies once; shared by `ask` and the eval runner."""
-    from filings.db.connection import connect
+def make_deps(settings: Settings, cfg: GraphConfig, conn: psycopg.Connection, wait: bool = True) -> Deps:
+    """Load models and chains once. The API swaps in a pooled connection per request (dataclasses.replace)."""
     from filings.db.queries import catalog
     from filings.ingest.embed import make_embedder
     from filings.llm import chat_model, judge_model, structured_model
     from filings.retrieval.rerank import make_reranker
 
-    conn = connect(settings.database_url)
-    deps = Deps(conn, chat_model(settings), structured_model(settings, QueryPlan), make_embedder(settings),
+    return Deps(conn, chat_model(settings, wait), structured_model(settings, QueryPlan, wait), make_embedder(settings),
                 make_reranker(settings) if cfg.rerank else None,
-                judge_model(settings) if settings.verify_judge and cfg.verify_judge else None, catalog(conn))
-    graph = build_graph(deps, cfg)
+                judge_model(settings, wait) if settings.verify_judge and cfg.verify_judge else None, catalog(conn))
+
+
+def with_conn(deps: Deps, conn: psycopg.Connection) -> Deps:
+    return replace(deps, conn=conn)
+
+
+def make_system(settings: Settings, cfg: GraphConfig = GraphConfig()) -> Callable[[str], Answer]:
+    """Wire the real dependencies once; shared by `ask` and the eval runner."""
+    from filings.db.connection import connect
+
+    graph = build_graph(make_deps(settings, cfg, connect(settings.database_url)), cfg)
     return lambda question: graph_answer(question, graph)

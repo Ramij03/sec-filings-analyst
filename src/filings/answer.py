@@ -1,5 +1,5 @@
 """The one answer shape every system (baseline, graph) returns and the eval runner scores."""
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from typing import Literal
 
 
@@ -26,3 +26,12 @@ class Answer:
     verified: bool | None = None        # graph only: passed verify (None = not checked)
     metrics_table: list[dict] = field(default_factory=list)
     models: list[str] = field(default_factory=list)  # models that actually served the calls
+    issues: list[str] = field(default_factory=list)  # graph only: verify issues of the last attempt
+
+
+def answer_to_dict(a: Answer) -> dict:
+    return asdict(a)
+
+
+def answer_from_dict(d: dict) -> Answer:
+    return Answer(**{**d, "citations": [Citation(**c) for c in d["citations"]]})

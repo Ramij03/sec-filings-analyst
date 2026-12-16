@@ -56,3 +56,23 @@ def test_narrative_and_missing_metrics_search_text(seeded_db):
 def test_tokens_and_served_models_recorded(seeded_db):
     a, _ = ask(seeded_db, metric_plan(), [BAD, GOOD])
     assert (a.input_tokens, a.output_tokens) == (20, 10) and a.models == ["fake-model"] and a.latency_ms >= 0
+
+
+from filings.graph.graph import graph_events  # noqa: E402
+
+
+def test_events_stream_nodes_then_answer(seeded_db):
+    deps = Deps(seeded_db, ScriptedChat(responses=[GOOD]), fake_planner(metric_plan()), FakeEmbedder(), None, None,
+                catalog(seeded_db))
+    events = list(graph_events("question", build_graph(deps, GraphConfig(rerank=False))))
+    assert [e["node"] for e in events if e["type"] == "node"] == ["plan", "fetch_metrics", "generate", "verify", "respond"]
+    assert events[0]["plan"]["tickers"] == ["AAPL"] and events[1]["facts"] >= 1 and events[3]["issues"] == []
+    assert all(e["ms"] >= 0 for e in events[:-1])
+    assert not any(GOOD in str(e) for e in events[:-1])  # the draft is never streamed before verify
+    final = events[-1]
+    assert final["type"] == "answer" and final["answer"].text == GOOD and final["answer"].verified is True
+
+
+def test_answer_keeps_last_verify_issues(seeded_db):
+    a, _ = ask(seeded_db, metric_plan(), [BAD, BAD])
+    assert a.issues == ["unsupported number: $999 billion"]
