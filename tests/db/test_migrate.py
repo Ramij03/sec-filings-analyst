@@ -3,7 +3,7 @@ from filings.db.migrate import migrate
 
 def test_migrate_creates_schema_and_is_idempotent(raw_test_conn):
     applied = migrate(raw_test_conn)
-    assert applied == ["001_init.sql"]
+    assert applied == ["001_init.sql", "002_embedding_model.sql"]
     tables = {r[0] for r in raw_test_conn.execute(
         "select table_name from information_schema.tables where table_schema='public'")}
     assert {"companies", "filings", "facts", "chunks", "query_log",
@@ -18,5 +18,5 @@ def test_migrate_commits_so_other_connections_see_schema(raw_test_conn):
     migrate(raw_test_conn)
     raw_test_conn.close()
     other = connect(TEST_DB)  # registering the vector type needs the committed extension
-    assert other.execute("select count(*) from schema_migrations").fetchone()[0] == 1
+    assert other.execute("select count(*) from schema_migrations").fetchone()[0] == 2
     other.close()

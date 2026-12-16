@@ -10,11 +10,14 @@ from filings.config import Settings
 
 
 class Embedder(Protocol):
+    name: str  # stored with each vector; vectors from different models are not comparable
+
     def embed(self, texts: list[str]) -> list[list[float]]: ...
 
 
 class OpenAIEmbedder:
     def __init__(self, model: str, batch_size: int = 100):
+        self.name = model
         self._client = OpenAIEmbeddings(model=model, chunk_size=batch_size, max_retries=3, request_timeout=60)
 
     def embed(self, texts: list[str]) -> list[list[float]]:
@@ -33,6 +36,7 @@ class GeminiEmbedder:
 
     def __init__(self, model: str, dim: int, tokens_per_minute: int = 30_000, max_batch_tokens: int = 20_000,
                  client=None, clock=time.monotonic, sleep=time.sleep):
+        self.name = model
         self._client = client or GoogleGenerativeAIEmbeddings(model=f"models/{model}",
                                                               google_api_key=os.environ.get("GEMINI_API_KEY"))
         self._dim, self._tpm, self._max_batch = dim, tokens_per_minute, max_batch_tokens
@@ -69,7 +73,7 @@ class GeminiEmbedder:
                 # shortcut: same task type for documents and queries; try RETRIEVAL_DOCUMENT/QUERY if evals show a gap.
                 return self._client.embed_documents(batch, batch_size=len(batch), output_dimensionality=self._dim)
             except Exception as e:
-                transient = any(k in str(e) for k in self.TRANSIENT)
+                transient = any(k in str(e) for k in self.TRANSIENT) and "PerDay" not in str(e)
                 if not transient or attempt == self.QUOTA_RETRIES - 1:
                     raise
                 self._sleep(self.QUOTA_WAIT_S)
@@ -84,7 +88,31 @@ class GeminiEmbedder:
         return out
 
 
+class LocalEmbedder:
+    """Open Hugging Face model run locally with sentence-transformers (free, no rate limits).
+
+    Vectors are zero-padded to the schema's column size: padding leaves cosine similarity unchanged, and the
+    column stays the size of the paid default (1536) so switching back needs no migration.
+    """
+
+    def __init__(self, model: str, dim: int, batch_size: int = 16, model_obj=None):
+        if model_obj is None:
+            from sentence_transformers import SentenceTransformer  # optional extra: uv sync --extra local
+            model_obj = SentenceTransformer(model)
+        self.name, self._model, self._dim, self._batch = model, model_obj, dim, batch_size
+        native = model_obj.get_sentence_embedding_dimension()
+        if native > dim:
+            raise ValueError(f"{model} makes {native}-dim vectors; the chunks column holds {dim}")
+        self._pad = [0.0] * (dim - native)
+
+    def embed(self, texts: list[str]) -> list[list[float]]:
+        vecs = self._model.encode(texts, batch_size=self._batch, normalize_embeddings=True)
+        return [v.tolist() + self._pad for v in vecs]
+
+
 def make_embedder(settings: Settings) -> Embedder:
+    if "/" in settings.embedding_model:  # Hugging Face repo id, e.g. Alibaba-NLP/gte-modernbert-base
+        return LocalEmbedder(settings.embedding_model, settings.embedding_dim)
     if settings.embedding_model.startswith("gemini"):
         return GeminiEmbedder(settings.embedding_model, settings.embedding_dim,
                               tokens_per_minute=int(os.environ.get("EMBED_TOKENS_PER_MINUTE", "30000")))

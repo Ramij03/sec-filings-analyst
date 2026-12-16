@@ -1,3 +1,4 @@
+import pytest
 from dataclasses import replace
 
 from langchain_google_genai import GoogleGenerativeAIEmbeddings
@@ -89,3 +90,28 @@ def test_retries_after_dropped_connection():
 
     client.embed_documents = flaky
     assert len(_embedder(client, clock).embed(["hello"])) == 1 and calls["n"] == 2
+
+
+class FakeST:
+    def __init__(self, dim=4):
+        self.dim = dim
+
+    def get_sentence_embedding_dimension(self):
+        return self.dim
+
+    def encode(self, texts, batch_size=16, normalize_embeddings=True):
+        import numpy as np
+        return np.array([[1.0, 2.0, 2.0, 0.0][:self.dim] + [0.5] * (self.dim - 4) for _ in texts])
+
+
+def test_local_embedder_zero_pads_to_column_size():
+    from filings.ingest.embed import LocalEmbedder
+    e = LocalEmbedder("org/model", 8, model_obj=FakeST(4))
+    v = e.embed(["a", "b"])
+    assert len(v) == 2 and v[0] == [1.0, 2.0, 2.0, 0.0, 0.0, 0.0, 0.0, 0.0] and e.name == "org/model"
+
+
+def test_local_embedder_rejects_model_wider_than_column():
+    from filings.ingest.embed import LocalEmbedder
+    with pytest.raises(ValueError, match="1536"):
+        LocalEmbedder("org/big", 1536, model_obj=FakeST(3072))

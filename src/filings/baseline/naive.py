@@ -23,7 +23,7 @@ MARKER = re.compile(r"\[C(\d+)\]")
 def baseline_answer(question: str, conn: psycopg.Connection, llm: Runnable, embedder: Embedder,
                     k: int = 5) -> Answer:
     started = time.monotonic()
-    hits = vector_search(conn, embedder.embed([question])[0], k=k)
+    hits = vector_search(conn, embedder.embed([question])[0], k=k, embedding_model=embedder.name)
     context = "\n\n".join(f"[C{i}] ({h.ticker} FY{h.fiscal_year}, Item {h.section})\n{h.text}"
                           for i, h in enumerate(hits, 1))
     reply = llm.invoke([SystemMessage(SYSTEM), HumanMessage(f"Excerpts:\n{context}\n\nQuestion: {question}")])

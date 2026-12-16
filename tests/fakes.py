@@ -49,6 +49,8 @@ class FakeEdgar:
 
 
 class FakeEmbedder:
+    name = "fake-embedder"
+
     def __init__(self, dim: int = 1536):
         self.dim, self.calls = dim, 0
 

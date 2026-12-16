@@ -37,7 +37,8 @@ def patient(llm: Runnable, retries: int = 6, wait_s: float = 30, sleep=time.slee
             try:
                 return llm.invoke(inp, config)
             except Exception as e:
-                if "RESOURCE_EXHAUSTED" not in str(e) or attempt == retries - 1:
+                # a per-day cap will not reset by waiting a minute: fail fast
+                if "RESOURCE_EXHAUSTED" not in str(e) or "PerDay" in str(e) or attempt == retries - 1:
                     raise
                 sleep(wait_s)
     return RunnableLambda(call)

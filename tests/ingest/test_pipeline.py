@@ -71,3 +71,20 @@ def test_vector_search_returns_k_beyond_default_ef_search_and_filters(db):
     hits = vector_search(db, q, k=10, ticker="JPM", fiscal_year=2024, section="1A")
     assert len(hits) == 10 and all(h.ticker == "JPM" and h.fiscal_year == 2024 and h.section == "1A" for h in hits)
     assert [h.score for h in hits] == sorted((h.score for h in hits), reverse=True)
+
+
+class OtherModel(FakeEmbedder):
+    name = "fake-embedder-v2"
+
+
+def test_changing_embedding_model_reembeds_and_search_uses_current_model(db):
+    ingest(["AAPL"], 3, FakeEdgar(), FakeEmbedder(), db)
+    before = db.execute("select count(*) from chunks").fetchone()[0]
+    v2 = OtherModel()
+    r = ingest(["AAPL"], 3, FakeEdgar(), v2, db)
+    assert r.chunks_new == before and v2.calls > 0
+    assert db.execute("select count(*), count(*) filter (where embedding_model = %s) from chunks",
+                      (v2.name,)).fetchone() == (before, before)
+    db.execute("update chunks set embedding_model = 'old' where ctid in (select ctid from chunks limit 3)")
+    hits = vector_search(db, v2.embed(["supply chain"])[0], k=before, embedding_model=v2.name)
+    assert len(hits) == before - 3

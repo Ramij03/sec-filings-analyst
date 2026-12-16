@@ -81,3 +81,11 @@ def test_patient_does_not_retry_other_errors():
     with pytest.raises(RuntimeError, match="INVALID_ARGUMENT"):
         llm.invoke("hi")
     assert slept == []
+
+
+def test_patient_does_not_wait_on_daily_quota():
+    slept = []
+    msg = "429 RESOURCE_EXHAUSTED quotaId: GenerateRequestsPerDayPerProjectPerModel-FreeTier"
+    with pytest.raises(RuntimeError, match="PerDay"):
+        patient(FailsThenAnswers(responses=["ok"], message=msg), sleep=slept.append).invoke("hi")
+    assert slept == []

@@ -11,7 +11,7 @@ through retrieval. Every change is measured against a golden question set.
 
 ```bash
 docker compose up -d          # Postgres 17 + pgvector on localhost:5433
-uv sync
+uv sync --extra local        # --extra local: free local Hugging Face embeddings (torch)
 cp .env.example .env          # set SEC_USER_AGENT ("<app name> <contact email>") and GEMINI_API_KEY (or OPENAI_API_KEY)
 uv run pytest                 # unit + DB tests, no network, no paid APIs
 ```
