@@ -3,6 +3,7 @@ import argparse
 import json
 import statistics
 import time
+from collections import Counter
 from dataclasses import asdict
 from datetime import datetime, timezone
 from pathlib import Path
@@ -13,6 +14,10 @@ from evals.scoring import ItemScore, Judge, score_item
 from filings.answer import Answer
 
 REPORTS_DIR = Path(__file__).parent / "reports"
+
+
+class QuotaExhausted(RuntimeError):
+    """A provider's per-day cap: scoring the rest as wrong would silently tank the run. Re-run with --resume."""
 
 
 def _mean(xs) -> float | None:
@@ -41,6 +46,13 @@ def summarize(scores: list[ItemScore]) -> dict:
         "abstain_precision": _mean(s.kind == "abstain" for s in scores if s.abstained),
         "false_abstain_rate": _mean(s.abstained for s in answerable),
         "faithfulness": _mean(s.faithfulness for s in scores),
+        "plan_ticker_acc": _mean(s.plan_scores["tickers"] for s in scores if s.plan_scores and "tickers" in s.plan_scores),
+        "plan_year_acc": _mean(s.plan_scores["years"] for s in scores if s.plan_scores and "years" in s.plan_scores),
+        "plan_metric_acc": _mean(s.plan_scores["metrics"] for s in scores if s.plan_scores and "metrics" in s.plan_scores),
+        "abstained_at_plan_rate": _mean(s.plan_scores["abstained_at_plan"] for s in scores
+                                        if s.plan_scores and "abstained_at_plan" in s.plan_scores),
+        "verified_rate": _mean(s.verified for s in scores if s.verified is not None),
+        "models": dict(Counter(m for s in scores for m in s.models)),
         "latency_p50_ms": _pct([s.latency_ms for s in ok], 0.5),
         "latency_p95_ms": _pct([s.latency_ms for s in ok], 0.95),
         "cost_usd_total": round(sum(s.cost_usd for s in scores), 6),
@@ -49,27 +61,41 @@ def summarize(scores: list[ItemScore]) -> dict:
 
 
 def run_eval(system: Callable[[str], Answer], items: list[GoldenItem], name: str, out_dir: Path = REPORTS_DIR,
-             judge: Judge | None = None, prices: tuple[float, float] = (0.0, 0.0)) -> dict:
+             judge: Judge | None = None, prices: tuple[float, float] = (0.0, 0.0), resume: bool = False) -> dict:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    checkpoint = out_dir / f"{name}.checkpoint.jsonl"
+    done: dict[str, ItemScore] = {}
+    if resume and checkpoint.exists():
+        done = {d["id"]: ItemScore(**d) for d in map(json.loads, checkpoint.read_text().splitlines())}
+    elif checkpoint.exists():
+        checkpoint.unlink()
     scores = []
     for item in items:
+        if item.id in done:
+            scores.append(done[item.id])
+            continue
         started = time.monotonic()
         try:
             ans = system(item.question)
             s = score_item(item, ans, [c.snippet for c in ans.citations if c.kind == "chunk"], judge)
             s.cost_usd = (ans.input_tokens * prices[0] + ans.output_tokens * prices[1]) / 1e6
         except Exception as e:  # one failing question must not stop the run; it is scored as wrong
+            if "RESOURCE_EXHAUSTED" in str(e) and "PerDay" in str(e):
+                raise QuotaExhausted(f"daily quota hit at {item.id}; re-run with --resume") from e
             s = ItemScore(item.id, item.kind, abstained=False, numeric_correct=False if item.expected_values else None,
                           recall_at_5=0.0 if item.gold_chunk_hashes else None,
                           mrr=0.0 if item.gold_chunk_hashes else None, abstain_correct=False, faithfulness=None,
                           latency_ms=int((time.monotonic() - started) * 1000), error=f"{type(e).__name__}: {e}")
         scores.append(s)
+        with checkpoint.open("a") as f:
+            f.write(json.dumps(asdict(s)) + "\n")
 
     summary = summarize(scores)
-    out_dir.mkdir(parents=True, exist_ok=True)
     stem = f"{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}-{name}"
     (out_dir / f"{stem}.json").write_text(json.dumps(
         {"system": name, "summary": summary, "items": [asdict(s) for s in scores]}, indent=2))
     (out_dir / f"{stem}.md").write_text(_markdown(name, summary, scores))
+    checkpoint.unlink(missing_ok=True)
     return summary
 
 
@@ -93,6 +119,7 @@ def main() -> None:
     p.add_argument("--system", choices=["baseline"], default="baseline")
     p.add_argument("--subset", choices=["smoke", "all"], default="smoke")
     p.add_argument("--no-judge", action="store_true")
+    p.add_argument("--resume", action="store_true", help="continue a run stopped by a daily quota")
     args = p.parse_args()
 
     settings = load_settings()
@@ -103,7 +130,7 @@ def main() -> None:
                  for i in [x for x in items if x.kind == kind][:5]]
     judge = None if args.no_judge else (lambda text, cited: judge_faithfulness(text, cited, llm))
     summary = run_eval(lambda q: baseline_answer(q, conn, llm, emb), items, args.system, judge=judge,
-                       prices=(settings.price_input_per_mtok, settings.price_output_per_mtok))
+                       prices=(settings.price_input_per_mtok, settings.price_output_per_mtok), resume=args.resume)
     print(json.dumps(summary, indent=2))
 
 

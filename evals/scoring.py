@@ -1,5 +1,5 @@
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Callable
 
 from evals.golden_schema import GoldenItem
@@ -29,6 +29,10 @@ class ItemScore:
     cost_usd: float = 0.0
     error: str | None = None
     answer: str = ""
+    plan: dict | None = None
+    plan_scores: dict | None = None
+    models: list[str] = field(default_factory=list)
+    verified: bool | None = None
 
 
 def recall_at_k(retrieved: list[str], gold: list[str], k: int) -> float:
@@ -46,6 +50,25 @@ def _safe_judge(judge: Judge, text: str, cited: list[str]) -> float | None:
         return None
 
 
+NARRATIVE_ID = re.compile(r"^nar-(.+)-(\d{4})-[0-9a-f]{8}$")  # format written by evals/generate_narrative.py
+
+
+def score_plan(item: GoldenItem, plan: dict | None) -> dict[str, bool] | None:
+    """Plan-node accuracy from labels the golden set already has; intent is not scored (it doesn't map 1:1 to kind)."""
+    if plan is None:
+        return None
+    if item.kind == "abstain":
+        return {"abstained_at_plan": plan.get("abstain_reason") is not None}
+    tickers, years = set(plan.get("tickers") or []), set(plan.get("fiscal_years") or [])
+    if item.expected_values:
+        return {"tickers": tickers == {ev.ticker for ev in item.expected_values},
+                "years": years >= {ev.fiscal_year for ev in item.expected_values},
+                "metrics": set(plan.get("metrics") or []) >= {ev.metric for ev in item.expected_values}}
+    if m := NARRATIVE_ID.match(item.id):
+        return {"tickers": tickers == {m[1]}, "years": int(m[2]) in years}
+    return None
+
+
 def score_item(item: GoldenItem, answer: Answer, cited_texts: list[str], judge: Judge | None) -> ItemScore:
     # A refusal phrase only means "abstained" when nothing is cited: cited answers often say
     # things like "this figure does not include sales taxes".
@@ -61,4 +84,5 @@ def score_item(item: GoldenItem, answer: Answer, cited_texts: list[str], judge: 
         mrr=mrr(answer.retrieved_chunk_hashes, gold) if gold else None,
         abstain_correct=abstained == item.should_abstain,
         faithfulness=_safe_judge(judge, answer.text, cited_texts) if judge and not abstained else None,
-        latency_ms=answer.latency_ms)
+        latency_ms=answer.latency_ms, plan=answer.plan, plan_scores=score_plan(item, answer.plan),
+        models=list(answer.models), verified=answer.verified)

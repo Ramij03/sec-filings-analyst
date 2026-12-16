@@ -147,3 +147,52 @@ def test_judge_reads_block_content():
     llm = GenericFakeChatModel(messages=iter([AIMessage(content=[
         {"type": "text", "text": '{"score": 0.75, "unsupported_claims": []}'}])]))
     assert judge_faithfulness("claim", ["support"], llm) == 0.75
+
+
+def test_plan_scores_from_existing_labels():
+    from evals.scoring import score_plan
+    plan = {"tickers": ["AAPL"], "fiscal_years": [2023, 2024], "metrics": ["revenue"], "intent": "metric"}
+    assert score_plan(numeric_item([Decimal("1")]), plan) == {"tickers": True, "years": True, "metrics": True}
+    nar = GoldenItem(id="nar-JPM-2024-abcd1234", kind="narrative", question="q")
+    assert score_plan(nar, {"tickers": ["JPM"], "fiscal_years": [2025], "metrics": []}) == \
+        {"tickers": True, "years": False}
+    assert score_plan(numeric_item([Decimal("1")]), None) is None
+
+
+def test_abstain_item_scored_on_plan_abstention():
+    from evals.scoring import score_plan
+    assert score_plan(abstain_item(), {"tickers": [], "abstain_reason": "I only cover..."}) == {"abstained_at_plan": True}
+    assert score_plan(abstain_item(), {"tickers": ["AAPL"], "abstain_reason": None}) == {"abstained_at_plan": False}
+
+
+def test_daily_quota_aborts_then_resume_finishes(tmp_path):
+    from evals.run_eval import QuotaExhausted
+    items = [numeric_item([Decimal("5")], "n1"), numeric_item([Decimal("5")], "n2"), numeric_item([Decimal("5")], "n3")]
+    calls = []
+
+    def flaky(q):
+        calls.append(q)
+        if len(calls) == 2:
+            raise RuntimeError("429 RESOURCE_EXHAUSTED quotaId: GenerateRequestsPerDayPerProjectPerModel-FreeTier")
+        return answer("5 [C1]")
+
+    with pytest.raises(QuotaExhausted):
+        run_eval(flaky, items, "fake", tmp_path)
+    checkpoint = tmp_path / "fake.checkpoint.jsonl"
+    assert [json.loads(l)["id"] for l in checkpoint.read_text().splitlines()] == ["n1"]
+
+    healthy = []
+    summary = run_eval(lambda q: healthy.append(q) or answer("5 [C1]"), items, "fake", tmp_path, resume=True)
+    assert summary["n"] == 3 and len(healthy) == 2 and not checkpoint.exists()
+    data = json.loads(next(tmp_path.glob("*-fake.json")).read_text())
+    assert [s["id"] for s in data["items"]] == ["n1", "n2", "n3"]
+
+
+def test_report_keeps_plan_models_verified(tmp_path):
+    plan = {"tickers": ["AAPL"], "fiscal_years": [2024], "metrics": ["revenue"], "abstain_reason": None}
+    ans = Answer(text="5 [F1]", citations=[], abstained=False, plan=plan, verified=True, models=["m1"])
+    summary = run_eval(lambda q: ans, [numeric_item([Decimal("5")])], "fake", tmp_path)
+    item = json.loads(next(tmp_path.glob("*.json")).read_text())["items"][0]
+    assert item["plan"] == plan and item["models"] == ["m1"] and item["verified"] is True
+    assert item["plan_scores"] == {"tickers": True, "years": True, "metrics": True}
+    assert summary["plan_ticker_acc"] == 1.0 and summary["verified_rate"] == 1.0 and summary["models"] == {"m1": 1}
