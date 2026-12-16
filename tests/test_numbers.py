@@ -38,3 +38,39 @@ def test_matches_any_tolerates_rounding():
 ])
 def test_no_backtracking_into_wrong_values(text, expected):
     assert extract_numbers(text) == expected
+
+
+from filings.numbers import quantities, supported, supported_by_text  # noqa: E402
+
+
+def q(text):
+    (only,) = quantities(text)
+    return only
+
+
+def test_dates_items_and_fiscal_labels_are_not_quantities():
+    assert quantities("In fiscal 2024, ended September 28, 2024 (Item 7, Note 4, Q1 2025, 2024-09-28), FY2023, "
+                      "Sep. 27, Item 1A, Part II, fiscal year 2025") == []
+
+
+def test_quantity_keeps_precision_and_scale():
+    b = q("$391.0 billion")
+    assert (b.mantissa, b.decimals, b.scale, b.percent, b.value) == \
+        (Decimal("391.0"), 1, 10**9, False, Decimal("391000000000"))
+    p = q("7%")
+    assert p.percent and p.decimals == 0
+    assert q("(1,234) million").value == Decimal("-1234000000")
+
+
+def test_supported_is_rounding_aware():
+    assert supported(q("$391 billion"), [Decimal("391035000000")])
+    assert supported(q("7%"), [Decimal("7.24")])
+    assert supported(q("7.2%"), [Decimal("7.24")])
+    assert supported(q("$6.08"), [Decimal("6.08")])
+    assert not supported(q("7.3%"), [Decimal("7.24")])
+    assert not supported(q("$400 billion"), [Decimal("391035000000")])
+
+
+def test_excerpt_in_millions_supports_scaled_answer():
+    assert supported_by_text(q("$184.4 billion"), "Sales and other operating revenues 184,432")
+    assert not supported_by_text(q("$184.4 billion"), "Total 19,100")
