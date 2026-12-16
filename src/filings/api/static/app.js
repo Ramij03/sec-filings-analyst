@@ -97,7 +97,7 @@ function formatValue(value, unit) {
   return `${n.toLocaleString("en-US", { maximumFractionDigits: 4 })} ${unit}`;
 }
 
-function answerWithLinks(text) {
+function withMarkers(text) {
   // "[F1, C2]" markers become links to the matching source entry
   const out = [];
   let last = 0;
@@ -112,6 +112,29 @@ function answerWithLinks(text) {
   }
   out.push(text.slice(last));
   return out;
+}
+
+function inline(text) {
+  // **bold** spans; everything else stays text
+  return text.split(/(\*\*[^*]+\*\*)/g).flatMap((part) =>
+    /^\*\*[^*]+\*\*$/.test(part) ? [el("strong", {}, ...withMarkers(part.slice(2, -2)))] : withMarkers(part));
+}
+
+function renderAnswerText(text) {
+  // the model writes light Markdown: paragraphs, "*" / "-" bullets and **bold**, built as DOM nodes, never parsed as HTML
+  const box = $("answer");
+  box.replaceChildren();
+  let list = null;
+  for (const line of text.split("\n")) {
+    const bullet = line.match(/^\s*[*-]\s+(.*)$/);
+    if (bullet) {
+      if (!list) { list = el("ul"); box.append(list); }
+      list.append(el("li", {}, ...inline(bullet[1])));
+    } else {
+      list = null;
+      if (line.trim()) box.append(el("p", {}, ...inline(line)));
+    }
+  }
 }
 
 function badgeFor(a) {
@@ -179,7 +202,7 @@ function renderAnswer(e, nodes) {
   $("badge").className = `badge ${cls}`;
   $("meta").textContent = [e.cached ? "cached answer" : `${(a.latency_ms / 1000).toFixed(1)} s`,
     a.models.join(", ")].filter(Boolean).join(" · ");
-  $("answer").replaceChildren(...answerWithLinks(a.text));
+  renderAnswerText(a.text);
   renderFigures(a.metrics_table || []);
   renderCitations(a.citations || []);
   renderReasoning(a, nodes, e.cached);

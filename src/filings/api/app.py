@@ -96,6 +96,8 @@ def create_app(service: AskService | None = None) -> FastAPI:
         response.headers["Referrer-Policy"] = "no-referrer"
         if not request.url.path.startswith(("/docs", "/redoc")):  # Swagger UI loads its assets from a CDN
             response.headers["Content-Security-Policy"] = CSP
+        if request.url.path == "/" or request.url.path.startswith("/static/"):
+            response.headers["Cache-Control"] = "no-cache"  # revalidate (cheap 304) so a deploy's new JS is used
         access_log.info("request", extra={"request_id": rid, "method": request.method, "path": request.url.path,
                                           "status": response.status_code,
                                           "ms": int((time.monotonic() - started) * 1000)})

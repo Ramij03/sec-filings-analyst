@@ -32,7 +32,16 @@ warm-cache = "filings.cli:warm_cache_main"
 [project.optional-dependencies]
 local = [
     "sentence-transformers>=3.4",
+    "torch>=2.4",  # listed so Linux (the dev container) gets the CPU-only build below, not ~3 GB of CUDA
 ]
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
 
 [build-system]
 requires = ["uv_build>=0.13.12,<0.14.0"]

@@ -43,3 +43,8 @@ def test_untrusted_text_is_never_parsed_as_html():
     for sink in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval("):
         assert sink not in js
     assert "https:\\/\\/www\\.sec\\.gov\\/" in js  # only SEC links become clickable
+
+
+def test_page_and_assets_revalidate_so_deploys_take_effect(client):
+    assert client.get("/").headers["cache-control"] == "no-cache"
+    assert client.get("/static/app.js").headers["cache-control"] == "no-cache"
