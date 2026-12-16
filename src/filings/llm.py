@@ -1,8 +1,9 @@
 import os
+import time
 
 from langchain_anthropic import ChatAnthropic
 from langchain_core.language_models import BaseChatModel
-from langchain_core.runnables import Runnable
+from langchain_core.runnables import Runnable, RunnableLambda
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_openai import ChatOpenAI
 
@@ -29,6 +30,23 @@ def with_fallbacks(models: list[BaseChatModel]) -> Runnable:
     return models[0] if len(models) == 1 else models[0].with_fallbacks(models[1:])
 
 
-def chat_model(settings: Settings) -> Runnable:
+def patient(llm: Runnable, retries: int = 6, wait_s: float = 30, sleep=time.sleep) -> Runnable:
+    """When every model in the chain is out of quota, wait for the per-minute window and try again."""
+    def call(inp, config=None):
+        for attempt in range(retries):
+            try:
+                return llm.invoke(inp, config)
+            except Exception as e:
+                if "RESOURCE_EXHAUSTED" not in str(e) or attempt == retries - 1:
+                    raise
+                sleep(wait_s)
+    return RunnableLambda(call)
+
+
+def build_chain(settings: Settings) -> Runnable:
     """CHAT_MODEL may list several models, comma-separated, in fallback order."""
     return with_fallbacks([_one(m.strip()) for m in settings.chat_model.split(",") if m.strip()])
+
+
+def chat_model(settings: Settings) -> Runnable:
+    return patient(build_chain(settings))
