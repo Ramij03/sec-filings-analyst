@@ -1,0 +1,64 @@
+from langchain_core.messages import AIMessage
+from langchain_core.runnables import RunnableLambda
+
+from filings.db.queries import CompanyInfo, catalog
+from filings.graph.nodes.plan import plan_question, planner_prompt, validate_plan
+from filings.graph.state import OUT_OF_SCOPE, UNPARSEABLE, QueryPlan
+
+CATALOG = {"AAPL": CompanyInfo("AAPL", "Apple Inc.", [2024, 2025, 2026], 9),
+           "AMZN": CompanyInfo("AMZN", "Amazon", [2023, 2024, 2025], 12)}
+
+
+def plan(**kw):
+    return QueryPlan(**{"tickers": ["AAPL"], "fiscal_years": [2025], "intent": "metric", **kw})
+
+
+def planner(parsed, error=None):
+    return RunnableLambda(lambda msgs: {"raw": AIMessage(""), "parsed": parsed, "parsing_error": error})
+
+
+def test_planner_prompt_lists_companies_years_and_metrics():
+    p = planner_prompt(CATALOG)
+    assert "AAPL — Apple Inc. — FY2024–FY2026 (fiscal year ends September)" in p
+    assert "revenue" in p and "operating_margin" in p and "1A" in p
+
+
+def test_tickers_normalized_and_unknown_company_abstains():
+    assert validate_plan(plan(tickers=["aapl "]), CATALOG).tickers == ["AAPL"]
+    out = validate_plan(plan(tickers=["COST"]), CATALOG)
+    assert out.abstain_reason.startswith("I only cover these companies:") and "Apple Inc. (AAPL)" in out.abstain_reason
+
+
+def test_no_company_abstains_with_list():
+    assert validate_plan(plan(tickers=[]), CATALOG).abstain_reason.startswith("Which company do you mean? I cover:")
+
+
+def test_missing_years_default_to_latest_common_year():
+    assert validate_plan(plan(tickers=["AAPL", "AMZN"], fiscal_years=[]), CATALOG).fiscal_years == [2025]
+    assert validate_plan(plan(fiscal_years=[]), CATALOG).fiscal_years == [2026]
+
+
+def test_year_outside_company_range_abstains():
+    out = validate_plan(plan(tickers=["AMZN"], fiscal_years=[2026]), CATALOG)
+    assert out.abstain_reason == "AMZN filings available: FY2023–FY2025."
+
+
+def test_valid_plan_has_no_abstain_reason():
+    assert validate_plan(plan(), CATALOG).abstain_reason is None
+
+
+def test_out_of_scope_and_unparseable_use_pinned_copy():
+    assert plan_question("Will Apple stock go up?", planner(plan(intent="out_of_scope")), CATALOG).abstain_reason == OUT_OF_SCOPE
+    assert plan_question("??", planner(None, ValueError("bad json")), CATALOG).abstain_reason == UNPARSEABLE
+
+
+def test_extra_sub_questions_are_trimmed_not_rejected():
+    assert len(plan(sub_questions=["a", "b", "c", "d"]).sub_questions) == 3
+
+
+def test_catalog_from_db(seeded_db):
+    cat = catalog(seeded_db)
+    years = {t: sorted(y for (y,) in seeded_db.execute(
+        "select distinct fiscal_year from filings join companies using (cik) where ticker=%s and fiscal_year is not null", (t,)))
+        for t in ("AAPL", "JPM")}
+    assert set(cat) == {"AAPL", "JPM"} and all(cat[t].years == years[t] for t in cat)

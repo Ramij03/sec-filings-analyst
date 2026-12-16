@@ -100,3 +100,19 @@ def vector_search(conn: psycopg.Connection, embedding: list[float], k: int, tick
         {"e": Vector(embedding), "k": k, "ticker": ticker, "year": fiscal_year, "section": section,
          "model": embedding_model})
     return [ChunkHit(*r) for r in rows]
+
+
+@dataclass(frozen=True)
+class CompanyInfo:
+    ticker: str
+    name: str
+    years: list[int]     # fiscal years with an ingested 10-K
+    fye_month: int       # fiscal year end month (1-12)
+
+
+def catalog(conn: psycopg.Connection) -> dict[str, CompanyInfo]:
+    rows = conn.execute(
+        """select co.ticker, co.name, array_agg(distinct f.fiscal_year order by f.fiscal_year), co.fiscal_year_end_month
+           from companies co join filings f using (cik) where f.fiscal_year is not null
+           group by co.ticker, co.name, co.fiscal_year_end_month order by co.ticker""").fetchall()
+    return {t: CompanyInfo(t, name, list(years), fye) for t, name, years, fye in rows}

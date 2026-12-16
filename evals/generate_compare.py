@@ -4,7 +4,8 @@ from itertools import combinations
 
 import psycopg
 
-from evals.generate_numeric import LABELS, short_name, spread
+from evals.generate_numeric import short_name, spread
+from filings.metrics import LABELS
 from evals.golden_schema import ExpectedValue, GoldenItem
 
 

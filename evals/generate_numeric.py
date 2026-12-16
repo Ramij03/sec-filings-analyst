@@ -7,15 +7,8 @@ from collections import Counter
 import psycopg
 
 from evals.golden_schema import ExpectedValue, GoldenItem
+from filings.metrics import LABELS
 
-LABELS = {
-    "revenue": "revenue", "cost_of_revenue": "cost of revenue", "gross_profit": "gross profit",
-    "operating_income": "operating income", "net_income": "net income", "eps_diluted": "diluted EPS",
-    "r_and_d": "R&D expense", "sga": "SG&A expense", "total_assets": "total assets",
-    "total_liabilities": "total liabilities", "stockholders_equity": "stockholders' equity",
-    "cash": "cash and cash equivalents", "long_term_debt": "long-term debt",
-    "operating_cash_flow": "operating cash flow", "capex": "capital expenditures",
-}
 
 
 SUFFIX = re.compile(r"(?:,?\s+(?:inc|corp|corporation|co|com|ltd|plc)\.?|\s+&\s+co\.?)$", re.IGNORECASE)
