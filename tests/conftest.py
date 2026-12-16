@@ -1,0 +1,40 @@
+import os
+
+import pytest
+from dotenv import load_dotenv
+
+from filings.db.connection import connect
+from filings.db.migrate import migrate
+
+load_dotenv()
+TEST_DB = os.environ.get("TEST_DATABASE_URL", "postgresql://filings:filings@localhost:5433/filings_test")
+
+
+@pytest.fixture
+def raw_test_conn():
+    conn = connect(TEST_DB, register_vector=False)
+    conn.execute("drop schema public cascade; create schema public")
+    conn.commit()
+    yield conn
+    conn.close()
+
+
+@pytest.fixture(scope="session")
+def _migrated():
+    conn = connect(TEST_DB, register_vector=False)
+    conn.execute("drop schema public cascade; create schema public")
+    conn.commit()
+    migrate(conn)
+    conn.close()
+
+
+@pytest.fixture
+def db(_migrated):
+    conn = connect(TEST_DB)
+    tables = [r[0] for r in conn.execute(
+        "select tablename from pg_tables where schemaname='public' and tablename <> 'schema_migrations'")]
+    conn.execute(f"truncate {', '.join(tables)} cascade")
+    conn.commit()
+    yield conn
+    conn.rollback()
+    conn.close()
