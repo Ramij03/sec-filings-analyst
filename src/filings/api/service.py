@@ -122,7 +122,11 @@ class AskService:
         except Exception:
             log.exception("cache_read_failed")  # a broken cache must not block answering
             return None
-        return None if d is None else {"type": "answer", "request_id": request_id, "cached": True, "answer": d}
+        if d is None:
+            return None
+        log.info("ask_done", extra={"request_id": request_id, "cached": True, "verified": d["verified"],
+                                    "abstained": d["abstained"], "error": None, "latency_ms": 0, "cost_usd": 0.0})
+        return {"type": "answer", "request_id": request_id, "cached": True, "answer": d}
 
     def _relay(self, out: queue.Queue, cancel: threading.Event) -> Iterator[dict]:
         deadline = time.monotonic() + self.s.request_timeout_s
@@ -190,3 +194,6 @@ class AskService:
         finally:
             self.budget.settle(cost)
             self.sem.release()
+            # never the question text: it is user input and lives only in query_log
+            log.info("ask_done", extra={k: row.get(k) for k in ("request_id", "cached", "verified", "abstained",
+                                                                 "error", "latency_ms", "cost_usd", "models")})

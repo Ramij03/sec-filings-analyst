@@ -4,6 +4,8 @@ Run: uvicorn filings.api.app:create_app --factory --proxy-headers  (one worker: 
 """
 import json
 import logging
+import os
+import time
 import uuid
 from contextlib import asynccontextmanager
 from typing import Iterator, Literal
@@ -15,6 +17,7 @@ from pydantic import BaseModel, Field
 from filings.api.service import AskService, Refused
 
 log = logging.getLogger(__name__)
+access_log = logging.getLogger("filings.api.access")
 
 
 class AskIn(BaseModel):
@@ -40,6 +43,9 @@ def build_service():
     from filings.graph.graph import make_deps, with_conn
     from filings.graph.state import GraphConfig
 
+    from filings.api.logs import setup_logging
+
+    setup_logging(os.environ.get("LOG_LEVEL", "INFO"))
     s, cfg = load_settings(), GraphConfig()
     conn = connect(s.database_url, register_vector=False)
     migrate(conn)
@@ -75,6 +81,17 @@ def create_app(service: AskService | None = None) -> FastAPI:
     if service is not None:
         app.state.service = service
 
+    @app.middleware("http")
+    async def request_id(request: Request, call_next):
+        rid, started = str(uuid.uuid4()), time.monotonic()
+        request.state.request_id = rid
+        response = await call_next(request)
+        response.headers["X-Request-ID"] = rid
+        access_log.info("request", extra={"request_id": rid, "method": request.method, "path": request.url.path,
+                                          "status": response.status_code,
+                                          "ms": int((time.monotonic() - started) * 1000)})
+        return response
+
     @app.get("/health")
     def health(request: Request):
         ok, reason = request.app.state.service.ready()
@@ -92,7 +109,7 @@ def create_app(service: AskService | None = None) -> FastAPI:
         question = body.question.strip()
         if not question or len(question) > svc.s.max_question_chars:
             raise HTTPException(422, f"question must be 1 to {svc.s.max_question_chars} characters")
-        started = svc.start(question, str(uuid.uuid4()), request.client.host if request.client else "unknown")
+        started = svc.start(question, request.state.request_id, request.client.host if request.client else "unknown")
         if isinstance(started, Refused):
             headers = {"Retry-After": str(started.retry_after)} if started.retry_after else None
             return JSONResponse({"detail": started.detail, "examples": started.examples},
