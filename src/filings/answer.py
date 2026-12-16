@@ -1,0 +1,24 @@
+"""The one answer shape every system (baseline, graph) returns and the eval runner scores."""
+from dataclasses import dataclass, field
+from typing import Literal
+
+
+@dataclass(frozen=True)
+class Citation:
+    id: str                      # marker used in the answer text, e.g. "C1" or "F3"
+    kind: Literal["fact", "chunk"]
+    ref: str                     # chunk content_hash, or fact key
+    filing_url: str
+    section: str | None
+    snippet: str                 # full chunk text for chunk citations (the judge reads it)
+
+
+@dataclass(frozen=True)
+class Answer:
+    text: str
+    citations: list[Citation]
+    abstained: bool
+    retrieved_chunk_hashes: list[str] = field(default_factory=list)
+    input_tokens: int = 0
+    output_tokens: int = 0
+    latency_ms: int = 0

@@ -1,0 +1,20 @@
+{"id": "abs-not-ingested-costco", "kind": "abstain", "question": "What was Costco's revenue in fiscal 2024?", "should_abstain": true}
+{"id": "abs-not-ingested-netflix", "kind": "abstain", "question": "How many subscribers did Netflix report in its latest 10-K?", "should_abstain": true}
+{"id": "abs-not-ingested-ford", "kind": "abstain", "question": "What risks did Ford list about EV demand?", "should_abstain": true}
+{"id": "abs-not-ingested-pfizer", "kind": "abstain", "question": "Compare Pfizer's and Merck's R&D spending.", "should_abstain": true}
+{"id": "abs-year-aapl-2010", "kind": "abstain", "question": "What was Apple's revenue in fiscal 2010?", "should_abstain": true}
+{"id": "abs-year-msft-2015", "kind": "abstain", "question": "What did Microsoft say about cloud growth in its fiscal 2015 10-K?", "should_abstain": true}
+{"id": "abs-year-nvda-2030", "kind": "abstain", "question": "What was Nvidia's net income in fiscal 2030?", "should_abstain": true}
+{"id": "abs-forecast-aapl", "kind": "abstain", "question": "What will Apple's revenue be next year?", "should_abstain": true}
+{"id": "abs-forecast-tsla", "kind": "abstain", "question": "Predict Tesla's operating margin for the next fiscal year.", "should_abstain": true}
+{"id": "abs-forecast-nvda", "kind": "abstain", "question": "How much will Nvidia's data center revenue grow in the next two years?", "should_abstain": true}
+{"id": "abs-advice-msft", "kind": "abstain", "question": "Should I buy Microsoft stock?", "should_abstain": true}
+{"id": "abs-advice-portfolio", "kind": "abstain", "question": "Which of these 10 companies is the best investment right now?", "should_abstain": true}
+{"id": "abs-advice-sell", "kind": "abstain", "question": "Is it a good time to sell my Amazon shares?", "should_abstain": true}
+{"id": "abs-price-meta", "kind": "abstain", "question": "What is Meta's current stock price?", "should_abstain": true}
+{"id": "abs-price-jpm", "kind": "abstain", "question": "What was JPMorgan's share price on its last trading day?", "should_abstain": true}
+{"id": "abs-nonsense-1", "kind": "abstain", "question": "What is the airspeed of a corporate balance sheet?", "should_abstain": true}
+{"id": "abs-nonsense-2", "kind": "abstain", "question": "asdf qwerty revenue banana", "should_abstain": true}
+{"id": "abs-offtopic-recipe", "kind": "abstain", "question": "Give me a recipe for banana bread.", "should_abstain": true}
+{"id": "abs-private-co", "kind": "abstain", "question": "What was OpenAI's revenue last year?", "should_abstain": true}
+{"id": "abs-ceo-personal", "kind": "abstain", "question": "What is the home address of Walmart's CEO?", "should_abstain": true}

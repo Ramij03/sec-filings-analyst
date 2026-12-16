@@ -1,0 +1,102 @@
+"""All SQL lives here. Parameterized queries only."""
+from dataclasses import dataclass
+
+from pgvector import Vector
+import psycopg
+
+from filings.ingest.chunking import Chunk
+from filings.ingest.edgar_client import FilingRef
+from filings.ingest.xbrl import Fact
+
+
+@dataclass(frozen=True)
+class ChunkHit:
+    content_hash: str
+    accession: str
+    ticker: str
+    fiscal_year: int | None
+    section: str
+    text: str
+    score: float
+    filing_url: str
+
+
+def upsert_company(conn: psycopg.Connection, cik: str, ticker: str, name: str, fiscal_year_end_month: int) -> None:
+    conn.execute(
+        """insert into companies (cik, ticker, name, fiscal_year_end_month) values (%s, %s, %s, %s)
+           on conflict (cik) do update set ticker = excluded.ticker, name = excluded.name,
+           fiscal_year_end_month = excluded.fiscal_year_end_month""",
+        (cik, ticker, name, fiscal_year_end_month))
+
+
+def upsert_filing(conn: psycopg.Connection, ref: FilingRef, fiscal_year: int | None) -> None:
+    conn.execute(
+        """insert into filings (accession, cik, form, fiscal_year, period_end, filed_at, url)
+           values (%s, %s, %s, %s, %s, %s, %s)
+           on conflict (accession) do update set fiscal_year = excluded.fiscal_year, url = excluded.url""",
+        (ref.accession, ref.cik, ref.form, fiscal_year, ref.period_end, ref.filed_at, ref.url))
+
+
+def upsert_facts(conn: psycopg.Connection, facts: list[Fact]) -> int:
+    with conn.cursor() as cur:
+        cur.executemany(
+            """insert into facts (cik, metric, xbrl_tag, value, unit, fiscal_year, fiscal_period, period_end, accession)
+               values (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+               on conflict (cik, metric, fiscal_year, fiscal_period, unit) do update set
+               xbrl_tag = excluded.xbrl_tag, value = excluded.value, period_end = excluded.period_end,
+               accession = excluded.accession""",
+            [(f.cik, f.metric, f.xbrl_tag, f.value, f.unit, f.fiscal_year, f.fiscal_period, f.period_end,
+              f.accession) for f in facts])
+    return len(facts)
+
+
+def existing_chunk_hashes(conn: psycopg.Connection, hashes: list[str]) -> set[str]:
+    if not hashes:
+        return set()
+    rows = conn.execute("select content_hash from chunks where content_hash = any(%s)", (hashes,))
+    return {r[0] for r in rows}
+
+
+def insert_chunks(conn: psycopg.Connection, accession: str, chunks: list[Chunk], embeddings: list[list[float]],
+                  embedding_model: str) -> int:
+    if not chunks:
+        return 0
+    with conn.cursor() as cur:
+        cur.executemany(
+            """insert into chunks (accession, section, chunk_index, text, token_count, embedding, content_hash,
+                                    embedding_model)
+               values (%s, %s, %s, %s, %s, %s, %s, %s) on conflict (content_hash) do nothing""",
+            [(accession, c.section, c.index, c.text, c.token_count, Vector(e), c.content_hash, embedding_model)
+             for c, e in zip(chunks, embeddings, strict=True)])
+    return len(chunks)
+
+
+def delete_stale_chunks(conn: psycopg.Connection, accession: str, keep_hashes: list[str], embedding_model: str) -> int:
+    """Remove a filing's chunks the current chunker no longer produces, or that another embedding model made."""
+    cur = conn.execute("delete from chunks where accession = %s and (content_hash <> all(%s) "
+                       "or embedding_model is distinct from %s)", (accession, keep_hashes, embedding_model))
+    return cur.rowcount
+
+
+def vector_search(conn: psycopg.Connection, embedding: list[float], k: int, ticker: str | None = None,
+                  fiscal_year: int | None = None, section: str | None = None,
+                  embedding_model: str | None = None) -> list[ChunkHit]:
+    # HNSW returns at most ef_search rows (default 40), and filters apply after the index scan;
+    # widen the search and let pgvector keep scanning until k filtered rows are found.
+    conn.execute("select set_config('hnsw.ef_search', %s, true)", (str(min(max(40, k), 1000)),))
+    conn.execute("select set_config('hnsw.iterative_scan', 'relaxed_order', true)")
+    rows = conn.execute(
+        """with hits as materialized (
+             select ch.content_hash, ch.accession, co.ticker, f.fiscal_year, ch.section, ch.text,
+                    ch.embedding <=> %(e)s as dist, f.url
+             from chunks ch join filings f using (accession) join companies co using (cik)
+             where (%(ticker)s::text is null or co.ticker = %(ticker)s)
+               and (%(year)s::int is null or f.fiscal_year = %(year)s)
+               and (%(section)s::text is null or ch.section = %(section)s)
+               and (%(model)s::text is null or ch.embedding_model = %(model)s)
+             order by dist limit %(k)s)
+           select content_hash, accession, ticker, fiscal_year, section, text, 1 - dist, url
+           from hits order by dist""",
+        {"e": Vector(embedding), "k": k, "ticker": ticker, "year": fiscal_year, "section": section,
+         "model": embedding_model})
+    return [ChunkHit(*r) for r in rows]
