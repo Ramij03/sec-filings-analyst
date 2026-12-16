@@ -32,3 +32,8 @@ def test_block_content_replies_are_read_as_text(seeded_db):
     llm = GenericFakeChatModel(messages=iter([AIMessage(content=[{"type": "text", "text": "Revenue rose [C1]."}])]))
     a = baseline_answer("q", seeded_db, llm, FakeEmbedder(), k=3)
     assert a.text == "Revenue rose [C1]." and [c.id for c in a.citations] == ["C1"]
+
+
+def test_grouped_markers_are_cited(seeded_db):
+    a = baseline_answer("q", seeded_db, FakeListChatModel(responses=["Risks [C1, C2] and [C3,C9]."]), FakeEmbedder(), k=5)
+    assert [c.id for c in a.citations] == ["C1", "C2", "C3"]

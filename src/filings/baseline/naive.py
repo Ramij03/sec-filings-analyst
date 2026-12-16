@@ -3,13 +3,13 @@
 It reuses the section-split chunks, which makes it stronger than fixed-size chunking,
 so the gap reported against it is conservative.
 """
-import re
 import time
 
 import psycopg
 from langchain_core.runnables import Runnable
 from langchain_core.messages import HumanMessage, SystemMessage
 
+from filings.graph.nodes.generate import markers
 from filings.answer import Answer, Citation
 from filings.db.queries import vector_search
 from filings.ingest.embed import Embedder
@@ -17,7 +17,6 @@ from filings.ingest.embed import Embedder
 SYSTEM = ("You answer questions about public companies using only the provided excerpts from SEC 10-K filings. "
           "Cite every claim with the excerpt marker, e.g. [C1]. "
           "If the excerpts do not contain the answer, say you don't know.")
-MARKER = re.compile(r"\[C(\d+)\]")
 
 
 def baseline_answer(question: str, conn: psycopg.Connection, llm: Runnable, embedder: Embedder,
@@ -30,7 +29,7 @@ def baseline_answer(question: str, conn: psycopg.Connection, llm: Runnable, embe
     text = reply.text  # joins text blocks; Gemini replies are block lists, not strings
 
     citations, seen = [], set()
-    for n in (int(m) for m in MARKER.findall(text)):
+    for n in (int(m[1:]) for m in markers(text) if m[0] == "C"):  # same parser as the graph
         if n in seen or not 1 <= n <= len(hits):
             continue
         seen.add(n)
