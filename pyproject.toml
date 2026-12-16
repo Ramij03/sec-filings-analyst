@@ -23,6 +23,7 @@ dependencies = [
 
 [project.scripts]
 ingest = "filings.cli:ingest_main"
+ask = "filings.cli:ask_main"
 
 [project.optional-dependencies]
 local = [

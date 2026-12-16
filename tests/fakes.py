@@ -85,3 +85,24 @@ class FakeReranker:
     def score(self, query: str, texts: list[str]) -> list[float]:
         self.calls += 1
         return [float(t.lower().count(self.keyword)) for t in texts]
+
+
+class ScriptedChat(FakeListChatModel):
+    """Fake chat model that counts calls, keeps prompts and reports usage like a real provider."""
+    calls: int = 0
+    prompts: list[str] = []
+
+    def _generate(self, messages, stop=None, run_manager=None, **kwargs):
+        self.calls += 1
+        self.prompts = [*self.prompts, "\n".join(str(m.content) for m in messages)]
+        result = super()._generate(messages, stop=stop, run_manager=run_manager, **kwargs)
+        msg = result.generations[0].message
+        msg.usage_metadata = {"input_tokens": 10, "output_tokens": 5, "total_tokens": 15}
+        msg.response_metadata = {"model_name": "fake-model"}
+        return result
+
+
+def fake_planner(plan):
+    from langchain_core.messages import AIMessage
+    from langchain_core.runnables import RunnableLambda
+    return RunnableLambda(lambda msgs: {"raw": AIMessage(""), "parsed": plan, "parsing_error": None})
