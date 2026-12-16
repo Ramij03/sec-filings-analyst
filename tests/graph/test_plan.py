@@ -62,3 +62,8 @@ def test_catalog_from_db(seeded_db):
         "select distinct fiscal_year from filings join companies using (cik) where ticker=%s and fiscal_year is not null", (t,)))
         for t in ("AAPL", "JPM")}
     assert set(cat) == {"AAPL", "JPM"} and all(cat[t].years == years[t] for t in cat)
+
+
+def test_prompt_keeps_out_of_scope_narrow():
+    p = planner_prompt(CATALOG)
+    assert "not listed is not out_of_scope" in p and "operating details" in p

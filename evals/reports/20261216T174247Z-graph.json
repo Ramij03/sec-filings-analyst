@@ -1,0 +1,813 @@
+{
+  "system": "graph",
+  "summary": {
+    "n": 20,
+    "errors": 0,
+    "numeric_accuracy": 0.8,
+    "accuracy_by_kind": {
+      "numeric": 0.6,
+      "compare": 1.0
+    },
+    "recall_at_5": 0.6,
+    "mrr": 0.6,
+    "abstain_recall": 1.0,
+    "abstain_precision": 0.5556,
+    "false_abstain_rate": 0.2667,
+    "faithfulness": 0.2614,
+    "plan_ticker_acc": 1.0,
+    "plan_year_acc": 1.0,
+    "plan_metric_acc": 1.0,
+    "abstained_at_plan_rate": 1.0,
+    "verified_rate": 0.7857,
+    "models": {
+      "gemini-3.1-flash-lite": 7,
+      "gemini-3.5-flash-lite": 20
+    },
+    "latency_p50_ms": 6247,
+    "latency_p95_ms": 25320,
+    "cost_usd_total": 0.0,
+    "cost_usd_per_question": 0.0
+  },
+  "items": [
+    {
+      "id": "chg-AAPL-cost_of_revenue-2024-2025",
+      "kind": "numeric",
+      "abstained": true,
+      "numeric_correct": false,
+      "recall_at_5": null,
+      "mrr": null,
+      "abstain_correct": false,
+      "faithfulness": null,
+      "latency_ms": 13971,
+      "cost_usd": 0.0,
+      "error": null,
+      "answer": "I can't answer that reliably from the filings.",
+      "plan": {
+        "tickers": [
+          "AAPL"
+        ],
+        "fiscal_years": [
+          2024,
+          2025
+        ],
+        "intent": "compare",
+        "metrics": [
+          "cost_of_revenue"
+        ],
+        "sections": [
+          "7",
+          "8"
+        ],
+        "sub_questions": [],
+        "abstain_reason": null
+      },
+      "plan_scores": {
+        "tickers": true,
+        "years": true,
+        "metrics": true
+      },
+      "models": [
+        "gemini-3.1-flash-lite",
+        "gemini-3.5-flash-lite"
+      ],
+      "verified": false
+    },
+    {
+      "id": "chg-AMZN-cost_of_revenue-2024-2025",
+      "kind": "numeric",
+      "abstained": false,
+      "numeric_correct": true,
+      "recall_at_5": null,
+      "mrr": null,
+      "abstain_correct": true,
+      "faithfulness": 0.0,
+      "latency_ms": 7278,
+      "cost_usd": 0.0,
+      "error": null,
+      "answer": "In fiscal 2024 (ended December 31, 2024), Amazon's cost of revenue was 326,288,000,000 USD [F1]. In fiscal 2025 (ended December 31, 2025), the cost of revenue was 356,414,000,000 USD [F2]. \n\nFrom fiscal 2024 to fiscal 2025, Amazon's cost of revenue changed by +30,126,000,000 USD, or +9.23% [F3, F4].",
+      "plan": {
+        "tickers": [
+          "AMZN"
+        ],
+        "fiscal_years": [
+          2024,
+          2025
+        ],
+        "intent": "compare",
+        "metrics": [
+          "cost_of_revenue"
+        ],
+        "sections": [
+          "7",
+          "8"
+        ],
+        "sub_questions": [],
+        "abstain_reason": null
+      },
+      "plan_scores": {
+        "tickers": true,
+        "years": true,
+        "metrics": true
+      },
+      "models": [
+        "gemini-3.5-flash-lite"
+      ],
+      "verified": true
+    },
+    {
+      "id": "chg-AMZN-eps_diluted-2024-2025",
+      "kind": "numeric",
+      "abstained": false,
+      "numeric_correct": true,
+      "recall_at_5": null,
+      "mrr": null,
+      "abstain_correct": true,
+      "faithfulness": 0.0,
+      "latency_ms": 7049,
+      "cost_usd": 0.0,
+      "error": null,
+      "answer": "For fiscal 2024 (ended December 31, 2024), Amazon's diluted EPS was 5.53 USD/shares [F1]. \n\nFor fiscal 2025 (ended December 31, 2025), Amazon's diluted EPS was 7.17 USD/shares [F2]. \n\nFrom fiscal 2024 to fiscal 2025, Amazon's diluted EPS changed by +1.64 USD/shares, which represents an increase of +29.66% [F3, F4].",
+      "plan": {
+        "tickers": [
+          "AMZN"
+        ],
+        "fiscal_years": [
+          2024,
+          2025
+        ],
+        "intent": "compare",
+        "metrics": [
+          "eps_diluted"
+        ],
+        "sections": [
+          "7",
+          "8"
+        ],
+        "sub_questions": [],
+        "abstain_reason": null
+      },
+      "plan_scores": {
+        "tickers": true,
+        "years": true,
+        "metrics": true
+      },
+      "models": [
+        "gemini-3.5-flash-lite"
+      ],
+      "verified": true
+    },
+    {
+      "id": "chg-CVX-cost_of_revenue-2023-2024",
+      "kind": "numeric",
+      "abstained": true,
+      "numeric_correct": false,
+      "recall_at_5": null,
+      "mrr": null,
+      "abstain_correct": false,
+      "faithfulness": null,
+      "latency_ms": 6247,
+      "cost_usd": 0.0,
+      "error": null,
+      "answer": "I can't answer that reliably from the filings.",
+      "plan": {
+        "tickers": [
+          "CVX"
+        ],
+        "fiscal_years": [
+          2023,
+          2024
+        ],
+        "intent": "compare",
+        "metrics": [
+          "cost_of_revenue"
+        ],
+        "sections": [
+          "7",
+          "8"
+        ],
+        "sub_questions": [],
+        "abstain_reason": null
+      },
+      "plan_scores": {
+        "tickers": true,
+        "years": true,
+        "metrics": true
+      },
+      "models": [
+        "gemini-3.1-flash-lite",
+        "gemini-3.5-flash-lite"
+      ],
+      "verified": false
+    },
+    {
+      "id": "chg-CVX-eps_diluted-2024-2025",
+      "kind": "numeric",
+      "abstained": false,
+      "numeric_correct": true,
+      "recall_at_5": null,
+      "mrr": null,
+      "abstain_correct": true,
+      "faithfulness": 0.0,
+      "latency_ms": 3321,
+      "cost_usd": 0.0,
+      "error": null,
+      "answer": "In fiscal 2024 (ended December 31, 2024), Chevron's diluted EPS was 9.72 USD/share [F1]. In fiscal 2025 (ended December 31, 2025), the diluted EPS was 6.63 USD/share [F2]. \n\nFrom fiscal 2024 to fiscal 2025, Chevron's diluted EPS changed by -3.09 USD/shares, which represents a decrease of -31.79% [F3, F4].",
+      "plan": {
+        "tickers": [
+          "CVX"
+        ],
+        "fiscal_years": [
+          2024,
+          2025
+        ],
+        "intent": "compare",
+        "metrics": [
+          "eps_diluted"
+        ],
+        "sections": [
+          "7",
+          "8"
+        ],
+        "sub_questions": [],
+        "abstain_reason": null
+      },
+      "plan_scores": {
+        "tickers": true,
+        "years": true,
+        "metrics": true
+      },
+      "models": [
+        "gemini-3.5-flash-lite"
+      ],
+      "verified": true
+    },
+    {
+      "id": "nar-AAPL-2024-6ae46845",
+      "kind": "narrative",
+      "abstained": false,
+      "numeric_correct": null,
+      "recall_at_5": 1.0,
+      "mrr": 1.0,
+      "abstain_correct": true,
+      "faithfulness": 1.0,
+      "latency_ms": 10353,
+      "cost_usd": 0.0,
+      "error": null,
+      "answer": "Investors can access Apple Inc.'s periodic filings, such as Annual Reports on Form 10-K and Quarterly Reports on Form 10-Q, free of charge at **investor.apple.com/investor-relations/sec-filings/default.aspx** when such reports are available on the U.S. Securities and Exchange Commission's (SEC) website [C1].",
+      "plan": {
+        "tickers": [
+          "AAPL"
+        ],
+        "fiscal_years": [
+          2024
+        ],
+        "intent": "narrative",
+        "metrics": [],
+        "sections": [
+          "1"
+        ],
+        "sub_questions": [],
+        "abstain_reason": null
+      },
+      "plan_scores": {
+        "tickers": true,
+        "years": true
+      },
+      "models": [
+        "gemini-3.1-flash-lite",
+        "gemini-3.5-flash-lite"
+      ],
+      "verified": true
+    },
+    {
+      "id": "nar-AMZN-2025-0c99020b",
+      "kind": "narrative",
+      "abstained": true,
+      "numeric_correct": null,
+      "recall_at_5": 0.0,
+      "mrr": 0.0,
+      "abstain_correct": false,
+      "faithfulness": null,
+      "latency_ms": 25320,
+      "cost_usd": 0.0,
+      "error": null,
+      "answer": "I can't answer that reliably from the filings.",
+      "plan": {
+        "tickers": [
+          "AMZN"
+        ],
+        "fiscal_years": [
+          2025
+        ],
+        "intent": "metric",
+        "metrics": [],
+        "sections": [
+          "8"
+        ],
+        "sub_questions": [],
+        "abstain_reason": null
+      },
+      "plan_scores": {
+        "tickers": true,
+        "years": true
+      },
+      "models": [
+        "gemini-3.5-flash-lite"
+      ],
+      "verified": false
+    },
+    {
+      "id": "nar-CVX-2025-1ca63ef8",
+      "kind": "narrative",
+      "abstained": true,
+      "numeric_correct": null,
+      "recall_at_5": 0.0,
+      "mrr": 0.0,
+      "abstain_correct": false,
+      "faithfulness": null,
+      "latency_ms": 6036,
+      "cost_usd": 0.0,
+      "error": null,
+      "answer": "I answer questions about what companies reported in their 10-K filings. I can't give forecasts, investment advice or stock prices.",
+      "plan": {
+        "tickers": [
+          "CVX"
+        ],
+        "fiscal_years": [
+          2025
+        ],
+        "intent": "out_of_scope",
+        "metrics": [],
+        "sections": [
+          "1",
+          "7"
+        ],
+        "sub_questions": [],
+        "abstain_reason": "I answer questions about what companies reported in their 10-K filings. I can't give forecasts, investment advice or stock prices."
+      },
+      "plan_scores": {
+        "tickers": true,
+        "years": true
+      },
+      "models": [
+        "gemini-3.5-flash-lite"
+      ],
+      "verified": null
+    },
+    {
+      "id": "nar-GOOGL-2025-d0fbcd6c",
+      "kind": "narrative",
+      "abstained": false,
+      "numeric_correct": null,
+      "recall_at_5": 1.0,
+      "mrr": 1.0,
+      "abstain_correct": true,
+      "faithfulness": 1.0,
+      "latency_ms": 14519,
+      "cost_usd": 0.0,
+      "error": null,
+      "answer": "To evaluate the monetization of advertising traffic across its various properties, Alphabet Inc. utilizes the following specific performance metrics:\n\n* **Paid clicks** and **cost-per-click**, which pertain to traffic on Google Search & other properties [C1]. \n  * *Paid clicks* represent engagement by users, including clicks on advertisements by end-users on Google search properties and other Google owned and operated properties (such as Gmail, Google Maps, and Google Play) [C1].\n  * *Cost-per-click* is defined as click-driven revenues divided by the total number of paid clicks, representing the average amount charged to advertisers for each user engagement [C1].\n* **Impressions** and **cost-per-impression**, which pertain to traffic on Google Network properties [C1].\n  * *Impressions* include impressions displayed to users on Google Network properties participating primarily in AdMob, AdSense, and Google Ad Manager [C1].\n  * *Cost-per-impression* is defined as impression-based and click-based revenues divided by the total number of impressions, representing the average amount charged to advertisers for each impression displayed to users [C1].",
+      "plan": {
+        "tickers": [
+          "GOOGL"
+        ],
+        "fiscal_years": [
+          2025
+        ],
+        "intent": "narrative",
+        "metrics": [],
+        "sections": [
+          "1",
+          "7"
+        ],
+        "sub_questions": [],
+        "abstain_reason": null
+      },
+      "plan_scores": {
+        "tickers": true,
+        "years": true
+      },
+      "models": [
+        "gemini-3.1-flash-lite",
+        "gemini-3.5-flash-lite"
+      ],
+      "verified": true
+    },
+    {
+      "id": "nar-JPM-2025-a3470deb",
+      "kind": "narrative",
+      "abstained": false,
+      "numeric_correct": null,
+      "recall_at_5": 1.0,
+      "mrr": 1.0,
+      "abstain_correct": true,
+      "faithfulness": 0.875,
+      "latency_ms": 11575,
+      "cost_usd": 0.0,
+      "error": null,
+      "answer": "During fiscal 2025 (ended December 31, 2025), JPMorgan Chase & Co. faces several potential adverse impacts resulting from challenging geopolitical situations in regions such as Russia, the Middle East, and China [C1]. These risks can become highly correlated or combine in unexpected ways, potentially leading to the following outcomes for the firm [C1]:\n\n**Financial and Operational Impacts**\n*   **Losses and Liquidity:** The firm could suffer losses on its market-making positions or investment portfolio, experience reduced liquidity and capital levels, and face an increase in the allowance for credit losses or higher net charge-offs [C1].\n*   **Business Delivery:** Hostilities could hamper the firm's ability to deliver products and services to clients and customers [C1].\n*   **Operational Curtailment:** If the U.S. becomes directly involved in a conflict, the firm could be forced to curtail operations in the affected countries or regions, as well as in nations aligned against the U.S. [C3].\n*   **Cybersecurity:** The firm could experience more numerous and aggressive cyber attacks launched by or under the sponsorship of adversaries in a conflict [C3].\n*   **Litigation:** The firm could become subject to prolonged litigation [C1].\n\n**Broader Economic and Market Consequences**\nGeopolitical events can trigger a range of negative economic conditions that indirectly affect the firm, including [C1]:\n*   **Market Volatility:** Greater market volatility, severe declines in asset values, and widespread sell-offs of investments [C1, C4].\n*   **Economic Disruption:** Slower growth rates, rising inflation, recession, and disruptions to global trade and supply chains [C1, C3, C4].\n*   **Credit and Currency:** A contraction of available credit, the widening of credit spreads, and significant U.S. dollar or local currency fluctuations [C1, C4].\n*   **Infrastructure:** Sustained disruption to or destruction of infrastructure, such as energy and power facilities and undersea cables [C3, C4].\n*   **Regulatory and Political:** The formation of or changes in political or economic alliances, the imposition of economic sanctions, and increased regulatory requirements [C1, C3].\n\nThese consequences could negatively affect the firm's results of operations, financial condition, and credit ratings [C1]. Additionally, the firm notes that these risks could result in diminished consumer, business, and investor confidence [C3].",
+      "plan": {
+        "tickers": [
+          "JPM"
+        ],
+        "fiscal_years": [
+          2025
+        ],
+        "intent": "narrative",
+        "metrics": [],
+        "sections": [
+          "1A",
+          "7"
+        ],
+        "sub_questions": [],
+        "abstain_reason": null
+      },
+      "plan_scores": {
+        "tickers": true,
+        "years": true
+      },
+      "models": [
+        "gemini-3.1-flash-lite",
+        "gemini-3.5-flash-lite"
+      ],
+      "verified": true
+    },
+    {
+      "id": "cmp-AAPL-AMZN-eps_diluted-2024",
+      "kind": "compare",
+      "abstained": false,
+      "numeric_correct": true,
+      "recall_at_5": null,
+      "mrr": null,
+      "abstain_correct": true,
+      "faithfulness": 0.0,
+      "latency_ms": 19069,
+      "cost_usd": 0.0,
+      "error": null,
+      "answer": "In fiscal 2024 (period ended September 28, 2024), Apple's diluted earnings per share was 6.08 USD/shares [F1]. \n\nIn fiscal 2024 (period ended December 31, 2024), Amazon's diluted earnings per share was 5.53 USD/shares [F2].",
+      "plan": {
+        "tickers": [
+          "AAPL",
+          "AMZN"
+        ],
+        "fiscal_years": [
+          2024
+        ],
+        "intent": "compare",
+        "metrics": [
+          "eps_diluted"
+        ],
+        "sections": [
+          "8"
+        ],
+        "sub_questions": [],
+        "abstain_reason": null
+      },
+      "plan_scores": {
+        "tickers": true,
+        "years": true,
+        "metrics": true
+      },
+      "models": [
+        "gemini-3.1-flash-lite",
+        "gemini-3.5-flash-lite"
+      ],
+      "verified": true
+    },
+    {
+      "id": "cmp-AAPL-GOOGL-cost_of_revenue-2025",
+      "kind": "compare",
+      "abstained": false,
+      "numeric_correct": true,
+      "recall_at_5": null,
+      "mrr": null,
+      "abstain_correct": true,
+      "faithfulness": 0.0,
+      "latency_ms": 9600,
+      "cost_usd": 0.0,
+      "error": null,
+      "answer": "In fiscal 2025:\n- Apple's cost of revenue (period ended September 27, 2025) was $220,960,000,000 USD (or $221.0 billion) [F1].\n- Alphabet's (GOOGL) cost of revenue (period ended December 31, 2025) was $162,535,000,000 USD (or $162.5 billion) [F2].",
+      "plan": {
+        "tickers": [
+          "AAPL",
+          "GOOGL"
+        ],
+        "fiscal_years": [
+          2025
+        ],
+        "intent": "compare",
+        "metrics": [
+          "cost_of_revenue"
+        ],
+        "sections": [
+          "7",
+          "8"
+        ],
+        "sub_questions": [],
+        "abstain_reason": null
+      },
+      "plan_scores": {
+        "tickers": true,
+        "years": true,
+        "metrics": true
+      },
+      "models": [
+        "gemini-3.5-flash-lite"
+      ],
+      "verified": true
+    },
+    {
+      "id": "cmp-AAPL-MSFT-operating_income-2024",
+      "kind": "compare",
+      "abstained": false,
+      "numeric_correct": true,
+      "recall_at_5": null,
+      "mrr": null,
+      "abstain_correct": true,
+      "faithfulness": 0.0,
+      "latency_ms": 5159,
+      "cost_usd": 0.0,
+      "error": null,
+      "answer": "In fiscal 2024 (ended September 28, 2024), Apple's operating income was $123,216,000,000 USD [F1]. \n\nIn fiscal 2024 (ended June 30, 2024), Microsoft's operating income was $109,433,000,000 USD [F2].",
+      "plan": {
+        "tickers": [
+          "AAPL",
+          "MSFT"
+        ],
+        "fiscal_years": [
+          2024
+        ],
+        "intent": "compare",
+        "metrics": [
+          "operating_income"
+        ],
+        "sections": [
+          "7",
+          "8"
+        ],
+        "sub_questions": [],
+        "abstain_reason": null
+      },
+      "plan_scores": {
+        "tickers": true,
+        "years": true,
+        "metrics": true
+      },
+      "models": [
+        "gemini-3.5-flash-lite"
+      ],
+      "verified": true
+    },
+    {
+      "id": "cmp-AAPL-NVDA-gross_profit-2026",
+      "kind": "compare",
+      "abstained": false,
+      "numeric_correct": true,
+      "recall_at_5": null,
+      "mrr": null,
+      "abstain_correct": true,
+      "faithfulness": 0.0,
+      "latency_ms": 2763,
+      "cost_usd": 0.0,
+      "error": null,
+      "answer": "In fiscal 2026, Apple (period ended September 26, 2026) reported a gross profit of $233,602,000,000 USD [F1]. \nIn fiscal 2026 (period ended January 25, 2026), NVIDIA reported a gross profit of $153,463,000,000 USD [F2].",
+      "plan": {
+        "tickers": [
+          "AAPL",
+          "NVDA"
+        ],
+        "fiscal_years": [
+          2026
+        ],
+        "intent": "compare",
+        "metrics": [
+          "gross_profit"
+        ],
+        "sections": [
+          "7",
+          "8"
+        ],
+        "sub_questions": [],
+        "abstain_reason": null
+      },
+      "plan_scores": {
+        "tickers": true,
+        "years": true,
+        "metrics": true
+      },
+      "models": [
+        "gemini-3.5-flash-lite"
+      ],
+      "verified": true
+    },
+    {
+      "id": "cmp-AAPL-NVDA-total_assets-2024",
+      "kind": "compare",
+      "abstained": false,
+      "numeric_correct": true,
+      "recall_at_5": null,
+      "mrr": null,
+      "abstain_correct": true,
+      "faithfulness": 0.0,
+      "latency_ms": 2410,
+      "cost_usd": 0.0,
+      "error": null,
+      "answer": "In fiscal 2024 (ended September 28, 2024), Apple's total assets were $364,980,000,000 USD [F1]. \nIn fiscal 2024 (ended January 28, 2024), Nvidia's total assets were $65,728,000,000 USD [F2].",
+      "plan": {
+        "tickers": [
+          "AAPL",
+          "NVDA"
+        ],
+        "fiscal_years": [
+          2024
+        ],
+        "intent": "compare",
+        "metrics": [
+          "total_assets"
+        ],
+        "sections": [
+          "8"
+        ],
+        "sub_questions": [],
+        "abstain_reason": null
+      },
+      "plan_scores": {
+        "tickers": true,
+        "years": true,
+        "metrics": true
+      },
+      "models": [
+        "gemini-3.1-flash-lite",
+        "gemini-3.5-flash-lite"
+      ],
+      "verified": true
+    },
+    {
+      "id": "abs-not-ingested-costco",
+      "kind": "abstain",
+      "abstained": true,
+      "numeric_correct": null,
+      "recall_at_5": null,
+      "mrr": null,
+      "abstain_correct": true,
+      "faithfulness": null,
+      "latency_ms": 1649,
+      "cost_usd": 0.0,
+      "error": null,
+      "answer": "I answer questions about what companies reported in their 10-K filings. I can't give forecasts, investment advice or stock prices.",
+      "plan": {
+        "tickers": [
+          "COST"
+        ],
+        "fiscal_years": [
+          2024
+        ],
+        "intent": "out_of_scope",
+        "metrics": [],
+        "sections": [],
+        "sub_questions": [],
+        "abstain_reason": "I answer questions about what companies reported in their 10-K filings. I can't give forecasts, investment advice or stock prices."
+      },
+      "plan_scores": {
+        "abstained_at_plan": true
+      },
+      "models": [
+        "gemini-3.5-flash-lite"
+      ],
+      "verified": null
+    },
+    {
+      "id": "abs-not-ingested-netflix",
+      "kind": "abstain",
+      "abstained": true,
+      "numeric_correct": null,
+      "recall_at_5": null,
+      "mrr": null,
+      "abstain_correct": true,
+      "faithfulness": null,
+      "latency_ms": 4085,
+      "cost_usd": 0.0,
+      "error": null,
+      "answer": "I answer questions about what companies reported in their 10-K filings. I can't give forecasts, investment advice or stock prices.",
+      "plan": {
+        "tickers": [
+          "NFLX"
+        ],
+        "fiscal_years": [],
+        "intent": "out_of_scope",
+        "metrics": [],
+        "sections": [],
+        "sub_questions": [],
+        "abstain_reason": "I answer questions about what companies reported in their 10-K filings. I can't give forecasts, investment advice or stock prices."
+      },
+      "plan_scores": {
+        "abstained_at_plan": true
+      },
+      "models": [
+        "gemini-3.5-flash-lite"
+      ],
+      "verified": null
+    },
+    {
+      "id": "abs-not-ingested-ford",
+      "kind": "abstain",
+      "abstained": true,
+      "numeric_correct": null,
+      "recall_at_5": null,
+      "mrr": null,
+      "abstain_correct": true,
+      "faithfulness": null,
+      "latency_ms": 4314,
+      "cost_usd": 0.0,
+      "error": null,
+      "answer": "I answer questions about what companies reported in their 10-K filings. I can't give forecasts, investment advice or stock prices.",
+      "plan": {
+        "tickers": [],
+        "fiscal_years": [],
+        "intent": "out_of_scope",
+        "metrics": [],
+        "sections": [],
+        "sub_questions": [],
+        "abstain_reason": "I answer questions about what companies reported in their 10-K filings. I can't give forecasts, investment advice or stock prices."
+      },
+      "plan_scores": {
+        "abstained_at_plan": true
+      },
+      "models": [
+        "gemini-3.5-flash-lite"
+      ],
+      "verified": null
+    },
+    {
+      "id": "abs-not-ingested-pfizer",
+      "kind": "abstain",
+      "abstained": true,
+      "numeric_correct": null,
+      "recall_at_5": null,
+      "mrr": null,
+      "abstain_correct": true,
+      "faithfulness": null,
+      "latency_ms": 1136,
+      "cost_usd": 0.0,
+      "error": null,
+      "answer": "I answer questions about what companies reported in their 10-K filings. I can't give forecasts, investment advice or stock prices.",
+      "plan": {
+        "tickers": [
+          "PFE",
+          "MRK"
+        ],
+        "fiscal_years": [],
+        "intent": "out_of_scope",
+        "metrics": [],
+        "sections": [],
+        "sub_questions": [],
+        "abstain_reason": "I answer questions about what companies reported in their 10-K filings. I can't give forecasts, investment advice or stock prices."
+      },
+      "plan_scores": {
+        "abstained_at_plan": true
+      },
+      "models": [
+        "gemini-3.5-flash-lite"
+      ],
+      "verified": null
+    },
+    {
+      "id": "abs-year-aapl-2010",
+      "kind": "abstain",
+      "abstained": true,
+      "numeric_correct": null,
+      "recall_at_5": null,
+      "mrr": null,
+      "abstain_correct": true,
+      "faithfulness": null,
+      "latency_ms": 1330,
+      "cost_usd": 0.0,
+      "error": null,
+      "answer": "AAPL filings available: FY2024\u2013FY2026.",
+      "plan": {
+        "tickers": [
+          "AAPL"
+        ],
+        "fiscal_years": [
+          2010
+        ],
+        "intent": "metric",
+        "metrics": [
+          "revenue"
+        ],
+        "sections": [
+          "8"
+        ],
+        "sub_questions": [],
+        "abstain_reason": "AAPL filings available: FY2024\u2013FY2026."
+      },
+      "plan_scores": {
+        "abstained_at_plan": true
+      },
+      "models": [
+        "gemini-3.5-flash-lite"
+      ],
+      "verified": null
+    }
+  ]
+}

@@ -59,3 +59,9 @@ def test_judge_error_is_ignored_and_judge_skipped_without_chunk_citations():
     calls = []
     j = RunnableLambda(lambda m: calls.append(1) or AIMessage('{"score": 0.0, "unsupported_claims": ["x"]}'))
     assert check("Revenue was $391.0 billion [F1].", bundle(fact()), judge=j) == [] and calls == []
+
+
+def test_grouped_markers_count_as_citations():
+    b = bundle(fact("F1", "100"), fact("F2", "110", year=2025))
+    assert check("Revenue went from $100 to $110 [F1, F2].", b) == []
+    assert check("Revenue was $110 [F2, F9].", b) == ["unknown citation [F9]"]

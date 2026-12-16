@@ -42,3 +42,8 @@ def test_generate_reads_reply_text():
     text, cits = generate("q", bundle(fact()), [], llm)
     assert text == "Revenue was $391.0 billion [F1]." and [c.id for c in cits] == ["F1"]
     assert "[F1]" in llm.last_prompt
+
+
+def test_grouped_citation_markers_are_parsed():
+    cits = parse_citations("Up [F1, F2] and [C1,C2].", bundle(fact("F1"), fact("F2")), [chunk(1), chunk(2)])
+    assert [c.id for c in cits] == ["F1", "F2", "C1", "C2"]

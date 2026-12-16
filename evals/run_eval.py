@@ -77,7 +77,7 @@ def run_eval(system: Callable[[str], Answer], items: list[GoldenItem], name: str
         started = time.monotonic()
         try:
             ans = system(item.question)
-            s = score_item(item, ans, [c.snippet for c in ans.citations if c.kind == "chunk"], judge)
+            s = score_item(item, ans, [c.snippet for c in ans.citations], judge)  # facts are cited sources too
             s.cost_usd = (ans.input_tokens * prices[0] + ans.output_tokens * prices[1]) / 1e6
         except Exception as e:  # one failing question must not stop the run; it is scored as wrong
             if "RESOURCE_EXHAUSTED" in str(e) and "PerDay" in str(e):

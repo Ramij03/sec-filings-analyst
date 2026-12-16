@@ -196,3 +196,11 @@ def test_report_keeps_plan_models_verified(tmp_path):
     assert item["plan"] == plan and item["models"] == ["m1"] and item["verified"] is True
     assert item["plan_scores"] == {"tickers": True, "years": True, "metrics": True}
     assert summary["plan_ticker_acc"] == 1.0 and summary["verified_rate"] == 1.0 and summary["models"] == {"m1": 1}
+
+
+def test_judge_reads_fact_citations_too(tmp_path):
+    fact = Citation("F1", "fact", "AAPL|revenue|2024", "u", None, "AAPL revenue FY2024 = 5 USD")
+    seen = []
+    run_eval(lambda q: answer("5 [F1]", citations=[fact]), [numeric_item([Decimal("5")])], "fake", tmp_path,
+             judge=lambda text, cited: seen.append(cited) or 1.0)
+    assert seen == [["AAPL revenue FY2024 = 5 USD"]]

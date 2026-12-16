@@ -28,7 +28,8 @@ Metrics (use these exact names): {metrics}
 Rules:
 - tickers: the companies the question is about. Users write names ("Apple", "Google", "Facebook"); map them to the tickers above. If the question is about a company not listed, put its usual ticker anyway.
 - fiscal_years: explicit years only. "latest" or "most recent" = the newest year available for that company; "last three years" = the newest three. If the question names no year, leave it empty.
-- intent: metric (figures for one company and year), compare (figures across companies or years), narrative (explanations, drivers, risks, strategy), out_of_scope (forecasts, investment advice, stock prices, personal information, or anything a 10-K does not report).
+- intent: metric (figures for one company and year), compare (figures across companies or years), narrative (explanations, drivers, risks, strategy, and operating details such as production volumes, segments, taxes or headcount), out_of_scope (only forecasts, investment advice, stock prices or personal information).
+- A company not listed is not out_of_scope: put its ticker; the system tells the user which companies are covered.
 - metrics: every canonical metric needed; empty for narrative questions.
 - sections: the 10-K items most likely to hold the answer.
 - sub_questions: up to 3 short search queries, only if the question has several distinct parts."""

@@ -6,7 +6,7 @@ from langchain_core.runnables import Runnable
 from filings.answer import Citation
 from filings.db.queries import ChunkHit
 from filings.graph.nodes.fetch_metrics import FactBundle
-from filings.graph.nodes.generate import MARKER
+from filings.graph.nodes.generate import markers
 from filings.judge import judge_verdict
 from filings.numbers import quantities, supported, supported_by_text
 
@@ -19,7 +19,7 @@ def verify_answer(text: str, citations: list[Citation], bundle: FactBundle, chun
     """Returns the problems found; an empty list means the answer is verified."""
     issues: list[str] = []
     known = {c.id for c in citations}
-    for marker in dict.fromkeys(f"{kind}{n}" for kind, n in MARKER.findall(text)):
+    for marker in markers(text):
         if marker not in known:
             issues.append(f"unknown citation [{marker}]")
 
