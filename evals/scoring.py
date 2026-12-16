@@ -41,16 +41,18 @@ def mrr(retrieved: list[str], gold: list[str]) -> float:
 def _safe_judge(judge: Judge, text: str, cited: list[str]) -> float | None:
     try:
         return judge(text, cited)
-    except ValueError:  # malformed judge output: no faithfulness score, the answer itself still counts
+    except Exception:  # malformed output, timeout, rate limit: no faithfulness score, the answer still counts
         return None
 
 
 def score_item(item: GoldenItem, answer: Answer, cited_texts: list[str], judge: Judge | None) -> ItemScore:
-    abstained = answer.abstained or bool(REFUSAL.search(answer.text))
+    # A refusal phrase only means "abstained" when nothing is cited: cited answers often say
+    # things like "this figure does not include sales taxes".
+    abstained = answer.abstained or (not answer.citations and bool(REFUSAL.search(answer.text)))
     numeric = None
     if item.expected_values:
         stated = extract_numbers(answer.text)
-        numeric = not abstained and all(matches_any(ev.value, stated) for ev in item.expected_values)
+        numeric = not answer.abstained and all(matches_any(ev.value, stated) for ev in item.expected_values)
     gold = item.gold_chunk_hashes
     return ItemScore(
         id=item.id, kind=item.kind, abstained=abstained, numeric_correct=numeric,

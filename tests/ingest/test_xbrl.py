@@ -73,3 +73,17 @@ def test_falls_back_to_next_tag_in_priority(sample_second_tag):
 def test_missing_metric_reported_not_raised(sample):
     _, missing = _extract(sample)
     assert "gross_profit" in missing and "revenue" not in missing
+
+
+def test_tag_chosen_per_year_and_year_gaps_reported(sample):
+    facts = copy.deepcopy(sample.facts)
+    gaap = facts["facts"]["us-gaap"]
+    rev = gaap["RevenueFromContractWithCustomerExcludingAssessedTax"]["units"]["USD"]
+    gaap["Revenues"] = {"units": {"USD": [e for e in rev if e["end"] == "2023-09-30"]}}
+    gaap["RevenueFromContractWithCustomerExcludingAssessedTax"]["units"]["USD"] = \
+        [e for e in rev if e["end"] != "2023-09-30"]
+    gaap["NetIncomeLoss"]["units"]["USD"] = [e for e in gaap["NetIncomeLoss"]["units"]["USD"] if e["end"] != "2023-09-30"]
+    got, missing = extract_annual_facts(facts, CIK, fiscal_year_map(facts, FILINGS))
+    tags = {f.fiscal_year: f.xbrl_tag for f in got if f.metric == "revenue"}
+    assert tags == {2023: "Revenues", 2024: "RevenueFromContractWithCustomerExcludingAssessedTax"}
+    assert "net_income FY2023" in missing and "net_income" not in missing

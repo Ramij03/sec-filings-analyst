@@ -1,6 +1,8 @@
 from filings.db.queries import vector_search
 from filings.ingest.edgar_client import EdgarError
+from filings.ingest.chunking import chunk_sections
 from filings.ingest.pipeline import ingest
+from filings.ingest.sections import split_items
 from tests.fakes import FakeEdgar, FakeEmbedder
 
 
@@ -45,3 +47,27 @@ def test_vector_search_returns_metadata(db):
     assert len(hits) == 3 and hits[0].ticker == "AAPL" and hits[0].section
     assert hits[0].filing_url.startswith("https://www.sec.gov/Archives/")
     assert hits[0].score >= hits[-1].score
+
+
+def test_fewer_filings_than_requested_is_reported(db):
+    r = ingest(["AAPL"], 5, FakeEdgar(), FakeEmbedder(), db)
+    assert r.ok == ["AAPL"] and "found 3 of 5 10-K filings" in r.warnings["AAPL"][0]
+
+
+def test_reingest_with_changed_text_removes_stale_chunks(db):
+    ingest(["AAPL"], 3, FakeEdgar(), FakeEmbedder(), db)
+    changed = FakeEdgar(doc_extra="New paragraph added to every section.")
+    r = ingest(["AAPL"], 3, changed, FakeEmbedder(), db)
+    expected = len(chunk_sections(split_items(changed.get_document("")), "any"))
+    per_filing = db.execute("select accession, count(*) from chunks group by accession").fetchall()
+    assert r.chunks_new > 0 and len(per_filing) == 3 and all(n == expected for _, n in per_filing)
+
+
+def test_vector_search_returns_k_beyond_default_ef_search_and_filters(db):
+    ingest(["AAPL", "JPM"], 3, FakeEdgar(extra_paragraphs=30), FakeEmbedder(), db)
+    db.execute("set local enable_seqscan = off")  # force the HNSW index, as at real data volume
+    q = FakeEmbedder().embed(["anything"])[0]
+    assert len(vector_search(db, q, k=60)) == 60
+    hits = vector_search(db, q, k=10, ticker="JPM", fiscal_year=2024, section="1A")
+    assert len(hits) == 10 and all(h.ticker == "JPM" and h.fiscal_year == 2024 and h.section == "1A" for h in hits)
+    assert [h.score for h in hits] == sorted((h.score for h in hits), reverse=True)

@@ -32,9 +32,13 @@ def summarize(scores: list[ItemScore]) -> dict:
         "n": len(scores),
         "errors": len(scores) - len(ok),
         "numeric_accuracy": _mean(bool(s.numeric_correct) for s in scores if s.numeric_correct is not None),
+        "accuracy_by_kind": {k: _mean(bool(s.numeric_correct) for s in scores
+                                      if s.kind == k and s.numeric_correct is not None)
+                             for k in dict.fromkeys(s.kind for s in scores if s.numeric_correct is not None)},
         "recall_at_5": _mean(s.recall_at_5 for s in scores),
         "mrr": _mean(s.mrr for s in scores),
         "abstain_recall": _mean(s.abstain_correct for s in abstain),
+        "abstain_precision": _mean(s.kind == "abstain" for s in scores if s.abstained),
         "false_abstain_rate": _mean(s.abstained for s in answerable),
         "faithfulness": _mean(s.faithfulness for s in scores),
         "latency_p50_ms": _pct([s.latency_ms for s in ok], 0.5),
@@ -70,7 +74,8 @@ def run_eval(system: Callable[[str], Answer], items: list[GoldenItem], name: str
 
 
 def _markdown(name: str, summary: dict, scores: list[ItemScore]) -> str:
-    rows = "\n".join(f"| {k} | {v} |" for k, v in summary.items())
+    rows = "\n".join(f"| {k} | {v} |" for k, v in summary.items() if not isinstance(v, dict))
+    rows += "".join(f"\n| accuracy ({k}) | {v} |" for k, v in summary["accuracy_by_kind"].items())
     wrong = [s for s in scores if s.error or s.numeric_correct is False or not s.abstain_correct]
     fails = "\n".join(f"- `{s.id}` ({s.kind}): {s.error or 'wrong'}" for s in wrong) or "- none"
     return f"# Eval report: {name}\n\n| metric | value |\n|---|---|\n{rows}\n\n## Failures\n\n{fails}\n"

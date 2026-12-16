@@ -6,12 +6,13 @@ CITATION = re.compile(r"\[[FC]\d+\]")
 NUMBER = re.compile(
     r"(?<![\w.])"                       # not glued to a word: skips Q4, FY2024, 1A
     r"(?P<neg>-)?(?P<dollar>\$)?(?P<open>\()?\$?"
-    r"(?P<int>\d{1,3}(?:,\d{3})+|\d+)(?P<frac>\.\d+)?"
+    r"(?>(?P<int>\d{1,3}(?:,\d{3})+|\d+)(?P<frac>\.\d+)?)"   # atomic: never backtrack to a shorter number
     r"(?P<close>\))?"
-    r"(?:\s*(?P<word>(?i:thousand|million|billion|trillion))\b|(?P<suffix>[KMBT])|\s*(?P<pct>%))?"
+    r"(?:\s*(?P<word>(?i:thousand|million|billion|trillion|bn|mn|tn))\b|(?P<suffix>[KMBT])|\s*(?P<pct>%))?"
     r"(?![\w-])"                        # skips 10-K
 )
 SCALE = {"thousand": 10**3, "million": 10**6, "billion": 10**9, "trillion": 10**12,
+         "mn": 10**6, "bn": 10**9, "tn": 10**12,
          "K": 10**3, "M": 10**6, "B": 10**9, "T": 10**12}
 
 

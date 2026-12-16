@@ -69,11 +69,28 @@ def insert_chunks(conn: psycopg.Connection, accession: str, chunks: list[Chunk],
     return len(chunks)
 
 
-def vector_search(conn: psycopg.Connection, embedding: list[float], k: int) -> list[ChunkHit]:
+def delete_stale_chunks(conn: psycopg.Connection, accession: str, keep_hashes: list[str]) -> int:
+    """Remove a filing's chunks that the current splitter/chunker no longer produces."""
+    cur = conn.execute("delete from chunks where accession = %s and content_hash <> all(%s)", (accession, keep_hashes))
+    return cur.rowcount
+
+
+def vector_search(conn: psycopg.Connection, embedding: list[float], k: int, ticker: str | None = None,
+                  fiscal_year: int | None = None, section: str | None = None) -> list[ChunkHit]:
+    # HNSW returns at most ef_search rows (default 40), and filters apply after the index scan;
+    # widen the search and let pgvector keep scanning until k filtered rows are found.
+    conn.execute("select set_config('hnsw.ef_search', %s, true)", (str(min(max(40, k), 1000)),))
+    conn.execute("select set_config('hnsw.iterative_scan', 'relaxed_order', true)")
     rows = conn.execute(
-        """select ch.content_hash, ch.accession, co.ticker, f.fiscal_year, ch.section, ch.text,
-                  1 - (ch.embedding <=> %(e)s) as score, f.url
-           from chunks ch join filings f using (accession) join companies co using (cik)
-           order by ch.embedding <=> %(e)s limit %(k)s""",
-        {"e": Vector(embedding), "k": k})
+        """with hits as materialized (
+             select ch.content_hash, ch.accession, co.ticker, f.fiscal_year, ch.section, ch.text,
+                    ch.embedding <=> %(e)s as dist, f.url
+             from chunks ch join filings f using (accession) join companies co using (cik)
+             where (%(ticker)s::text is null or co.ticker = %(ticker)s)
+               and (%(year)s::int is null or f.fiscal_year = %(year)s)
+               and (%(section)s::text is null or ch.section = %(section)s)
+             order by dist limit %(k)s)
+           select content_hash, accession, ticker, fiscal_year, section, text, 1 - dist, url
+           from hits order by dist""",
+        {"e": Vector(embedding), "k": k, "ticker": ticker, "year": fiscal_year, "section": section})
     return [ChunkHit(*r) for r in rows]

@@ -69,23 +69,28 @@ def _qualifies(e: dict, fy_map: dict[date, int]) -> bool:
 
 
 def extract_annual_facts(company_facts: dict, cik: str, fy_map: dict[date, int]) -> tuple[list[Fact], list[str]]:
-    """Return (facts, names of metrics with no qualifying value). Restatements: latest filed wins."""
+    """Return (facts, gaps). Tags are chosen per year (companies switch tags over time).
+
+    Gaps: "metric" when no year has a value, "metric FY2023" when only that year is missing.
+    Restatements: the latest filed value wins.
+    """
     tags = companyfacts_tags(company_facts)
-    facts, missing = [], []
+    facts, gaps = [], []
     for metric, (unit, candidates) in METRICS.items():
-        for tag in candidates:
-            entries = [e for e in tags.get(tag, {}).get("units", {}).get(unit, []) if _qualifies(e, fy_map)]
-            if entries:
-                break
-        else:
-            missing.append(metric)
+        found: dict[date, tuple[str, dict]] = {}
+        for tag in candidates:  # priority order: a year keeps the first tag that has it
+            for e in tags.get(tag, {}).get("units", {}).get(unit, []):
+                if not _qualifies(e, fy_map):
+                    continue
+                end = date.fromisoformat(e["end"])
+                if end in found and found[end][0] != tag:
+                    continue
+                if end not in found or e["filed"] > found[end][1]["filed"]:
+                    found[end] = (tag, e)
+        if not found:
+            gaps.append(metric)
             continue
-        latest: dict[str, dict] = {}
-        for e in entries:
-            if e["end"] not in latest or e["filed"] > latest[e["end"]]["filed"]:
-                latest[e["end"]] = e
-        for end, e in latest.items():
-            period_end = date.fromisoformat(end)
-            facts.append(Fact(cik, metric, tag, Decimal(str(e["val"])), unit, fy_map[period_end], "FY",
-                              period_end, e["accn"]))
-    return facts, missing
+        gaps += [f"{metric} FY{fy}" for end, fy in sorted(fy_map.items(), key=lambda kv: kv[1]) if end not in found]
+        for end, (tag, e) in found.items():
+            facts.append(Fact(cik, metric, tag, Decimal(str(e["val"])), unit, fy_map[end], "FY", end, e["accn"]))
+    return facts, gaps

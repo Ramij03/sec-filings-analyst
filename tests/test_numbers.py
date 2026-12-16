@@ -27,3 +27,14 @@ def test_matches_any_tolerates_rounding():
     assert not matches_any(Decimal("391035000000"), [Decimal("383000000000")])
     assert not matches_any(Decimal("391035000000"), [Decimal("391000000")])  # wrong scale
     assert matches_any(Decimal("0"), [Decimal("0")]) and not matches_any(Decimal("0"), [Decimal("1")])
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("revenue of $1.2bn", [Decimal("1200000000")]),
+    ("$350mn in fees", [Decimal("350000000")]),
+    ("trading at 1.5x sales", []),
+    ("up 2.0pp", []),
+    ("1,234x", []),
+])
+def test_no_backtracking_into_wrong_values(text, expected):
+    assert extract_numbers(text) == expected

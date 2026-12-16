@@ -15,8 +15,9 @@ def _as_jpm(text: str) -> str:
 
 
 class FakeEdgar:
-    def __init__(self, fail: dict[str, Exception] | None = None):
+    def __init__(self, fail: dict[str, Exception] | None = None, doc_extra: str = "", extra_paragraphs: int = 0):
         self.fail = fail or {}
+        self.doc_extra, self.extra_paragraphs = doc_extra, extra_paragraphs
 
     def _load(self, name: str, cik: str) -> dict:
         text = (FIX / name).read_text()
@@ -38,7 +39,13 @@ class FakeEdgar:
         return self._load("companyfacts_sample.json", cik)
 
     def get_document(self, url: str) -> str:
-        return (FIX / "tenk_sample.html").read_text()
+        html = (FIX / "tenk_sample.html").read_text()
+        extra = self.doc_extra + "".join(
+            f"<p>Paragraph {i}: " + " ".join(f"word{i}x{j}" for j in range(60)) + "</p>"
+            for i in range(self.extra_paragraphs))
+        if extra:  # add text to the end of every body section (each section's last <p> gets it)
+            html = html.replace("</p>\n<div>", f" {extra}</p>\n<div>").replace("</p>\n</body>", f" {extra}</p>\n</body>")
+        return html
 
 
 class FakeEmbedder:

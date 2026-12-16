@@ -80,7 +80,9 @@ def test_run_eval_writes_reports_and_survives_system_errors(tmp_path):
         system.n += 1
         if system.n == 3:
             raise RuntimeError("boom")
-        return answer("$391.0 billion [C1]" if system.n == 1 else "I don't know", latency_ms=100 * system.n,
+        if system.n == 2:
+            return answer("I don't know", latency_ms=200)
+        return answer("$391.0 billion [C1]", latency_ms=100,
                       citations=[Citation("C1", "chunk", "h", "u", "7", "Revenue was $391.0 billion")])
     system.n = 0
 
@@ -100,3 +102,39 @@ def test_judge_failure_does_not_fail_the_answer():
         raise ValueError("malformed judge output")
     s = score_item(numeric_item([Decimal("1")]), answer("It was $1"), ["ctx"], broken)
     assert s.faithfulness is None and s.numeric_correct is True
+
+
+# --- final review fixes ---
+CITE = [Citation("C1", "chunk", "h", "u", "7", "Net sales were $391.0 billion")]
+
+
+@pytest.mark.parametrize("text", [
+    "Net sales were $391.0 billion [C1]. This figure does not include sales taxes.",
+    "Revenue was $391.0 billion [C1]; Apple does not provide guidance.",
+    "Revenue was $391.0 billion [C1], though the excerpts do not provide a segment breakdown.",
+])
+def test_cited_answer_with_negation_is_not_an_abstention(text):
+    s = score_item(numeric_item([Decimal("391035000000")]), answer(text, citations=CITE), [], None)
+    assert s.abstained is False and s.numeric_correct is True
+
+
+def test_uncited_refusal_counts_as_abstention():
+    s = score_item(abstain_item(), answer("The filings do not provide forecasts, so I can't answer."), [], None)
+    assert s.abstained and s.abstain_correct
+
+
+def test_judge_timeout_does_not_fail_the_answer():
+    def slow(text, cited):
+        raise TimeoutError("judge timed out")
+    s = score_item(numeric_item([Decimal("1")]), answer("It was $1"), ["ctx"], slow)
+    assert s.faithfulness is None and s.numeric_correct is True
+
+
+def test_summary_has_accuracy_by_kind_and_abstain_precision(tmp_path):
+    items = [numeric_item([Decimal("5")], "n1"), abstain_item("a1"),
+             GoldenItem(id="c1", kind="compare", question="q", expected_values=[
+                 ExpectedValue(ticker="AAPL", metric="revenue", fiscal_year=2024, value=Decimal("7"), unit="USD")])]
+    replies = iter(["It was $5", "I don't know", "I don't know"])
+    summary = run_eval(lambda q: answer(next(replies)), items, "fake", tmp_path)
+    assert summary["accuracy_by_kind"] == {"numeric": 1.0, "compare": 0.0}
+    assert summary["abstain_precision"] == 0.5   # 2 abstentions, 1 was right
