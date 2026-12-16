@@ -95,6 +95,7 @@ def test_run_eval_writes_reports_and_survives_system_errors(tmp_path):
     assert files == [".json", ".md"]
     data = json.loads(next(tmp_path.glob("*.json")).read_text())
     assert [s["id"] for s in data["items"]] == ["n1", "a1", "n2"] and data["items"][2]["error"] == "RuntimeError: boom"
+    assert data["items"][0]["answer"] == "$391.0 billion [C1]"  # misses can be read without re-running
 
 
 def test_judge_failure_does_not_fail_the_answer():

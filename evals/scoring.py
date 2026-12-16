@@ -28,6 +28,7 @@ class ItemScore:
     latency_ms: int
     cost_usd: float = 0.0
     error: str | None = None
+    answer: str = ""
 
 
 def recall_at_k(retrieved: list[str], gold: list[str], k: int) -> float:
@@ -55,7 +56,7 @@ def score_item(item: GoldenItem, answer: Answer, cited_texts: list[str], judge: 
         numeric = not answer.abstained and all(matches_any(ev.value, stated) for ev in item.expected_values)
     gold = item.gold_chunk_hashes
     return ItemScore(
-        id=item.id, kind=item.kind, abstained=abstained, numeric_correct=numeric,
+        id=item.id, kind=item.kind, abstained=abstained, numeric_correct=numeric, answer=answer.text,
         recall_at_5=recall_at_k(answer.retrieved_chunk_hashes, gold, 5) if gold else None,
         mrr=mrr(answer.retrieved_chunk_hashes, gold) if gold else None,
         abstain_correct=abstained == item.should_abstain,
