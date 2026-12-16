@@ -39,3 +39,23 @@ def test_narrative_skips_unparseable_llm_output(seeded_db):
     llm = FakeListChatModel(responses=["not json", QA, QA, QA, QA])
     items = generate_narrative_questions(seeded_db, llm, n=2, seed=7, min_tokens=0)
     assert len(items) == 2
+
+
+def test_short_names_read_like_a_person_would_write_them():
+    from evals.generate_numeric import short_name
+    assert [short_name(n) for n in ("AMAZON COM INC", "Apple Inc.", "Meta Platforms, Inc.", "CHEVRON CORP",
+                                    "JPMORGAN CHASE & CO", "Walmart Inc.")] == \
+        ["Amazon", "Apple", "Meta Platforms", "Chevron", "Jpmorgan Chase", "Walmart"]
+
+
+def test_numeric_questions_cover_every_company(seeded_db):
+    from evals.generate_numeric import generate_numeric_questions
+    items = generate_numeric_questions(seeded_db, n=4, seed=7)
+    assert {i.expected_values[0].ticker for i in items} == {"AAPL", "JPM"}
+    assert all("Inc." not in i.question for i in items)
+
+
+def test_compare_questions_cover_every_company(seeded_db):
+    for seed in range(5):
+        items = generate_compare_numeric(seeded_db, n=2, seed=seed)
+        assert {ev.ticker for i in items for ev in i.expected_values} == {"AAPL", "JPM"}

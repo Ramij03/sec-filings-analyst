@@ -1,6 +1,8 @@
 """Numeric golden questions generated from XBRL facts: objective ground truth, free to grow."""
 import random
+import re
 import sys
+from collections import Counter
 
 import psycopg
 
@@ -16,6 +18,31 @@ LABELS = {
 }
 
 
+SUFFIX = re.compile(r"(?:,?\s+(?:inc|corp|corporation|co|com|ltd|plc)\.?|\s+&\s+co\.?)$", re.IGNORECASE)
+
+
+def short_name(name: str) -> str:
+    """'AMAZON COM INC' -> 'Amazon': how a person names the company in a question."""
+    prev = None
+    while prev != name:
+        prev, name = name, SUFFIX.sub("", name).strip()
+    return name.title() if name.isupper() else name
+
+
+def spread(items: list[GoldenItem], n: int, seed: int) -> list[GoldenItem]:
+    """Pick n items, each time one whose companies have been used least so far, so every company is covered."""
+    pool = list(items)
+    random.Random(seed).shuffle(pool)
+    used: Counter[str] = Counter()
+    out = []
+    while pool and len(out) < n:
+        best = min(pool, key=lambda i: max(used[ev.ticker] for ev in i.expected_values))
+        pool.remove(best)
+        out.append(best)
+        used.update({ev.ticker for ev in best.expected_values})
+    return out
+
+
 def generate_numeric_questions(conn: psycopg.Connection, n: int = 60, seed: int = 7) -> list[GoldenItem]:
     rows = conn.execute(
         """select c.ticker, c.name, f.metric, f.fiscal_year, f.value, f.unit
@@ -23,6 +50,7 @@ def generate_numeric_questions(conn: psycopg.Connection, n: int = 60, seed: int 
     by_key = {(t, m, y): (name, v, u) for t, name, m, y, v, u in rows}
     candidates = []
     for (ticker, metric, year), (name, value, unit) in by_key.items():
+        name = short_name(name)
         ev = ExpectedValue(ticker=ticker, metric=metric, fiscal_year=year, value=value, unit=unit)
         candidates.append(GoldenItem(
             id=f"num-{ticker}-{metric}-{year}", kind="numeric", expected_values=[ev],
@@ -32,7 +60,7 @@ def generate_numeric_questions(conn: psycopg.Connection, n: int = 60, seed: int 
             candidates.append(GoldenItem(
                 id=f"chg-{ticker}-{metric}-{year - 1}-{year}", kind="numeric", expected_values=[ev_prev, ev],
                 question=f"How did {name}'s {LABELS[metric]} change from fiscal {year - 1} to fiscal {year}?"))
-    picked = random.Random(seed).sample(candidates, min(n, len(candidates)))
+    picked = spread(candidates, n, seed)
     return sorted(picked, key=lambda i: i.id)
 
 

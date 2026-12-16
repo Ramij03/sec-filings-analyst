@@ -1,18 +1,17 @@
 """Compare questions with exact answers from facts: two companies in one year, or one company across two years."""
-import random
 import sys
 from itertools import combinations
 
 import psycopg
 
-from evals.generate_numeric import LABELS
+from evals.generate_numeric import LABELS, short_name, spread
 from evals.golden_schema import ExpectedValue, GoldenItem
 
 
 def generate_compare_numeric(conn: psycopg.Connection, n: int = 20, seed: int = 7) -> list[GoldenItem]:
     rows = conn.execute("""select c.ticker, c.name, f.metric, f.fiscal_year, f.value, f.unit
                            from facts f join companies c using (cik) order by 1, 3, 4""").fetchall()
-    facts = {(t, m, y): (name, v, u) for t, name, m, y, v, u in rows}
+    facts = {(t, m, y): (short_name(name), v, u) for t, name, m, y, v, u in rows}
 
     def ev(t, m, y):
         return ExpectedValue(ticker=t, metric=m, fiscal_year=y, value=facts[(t, m, y)][1], unit=facts[(t, m, y)][2])
@@ -31,7 +30,7 @@ def generate_compare_numeric(conn: psycopg.Connection, n: int = 20, seed: int = 
             candidates.append(GoldenItem(
                 id=f"cmp-{t}-{m}-{y - 2}-{y}", kind="compare", expected_values=[ev(t, m, y - 2), ev(t, m, y)],
                 question=f"How did {facts[(t, m, y)][0]}'s {LABELS[m]} change from fiscal {y - 2} to fiscal {y}?"))
-    picked = random.Random(seed).sample(candidates, min(n, len(candidates)))
+    picked = spread(candidates, n, seed)
     return sorted(picked, key=lambda i: i.id)
 
 
