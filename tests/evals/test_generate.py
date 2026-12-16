@@ -1,0 +1,41 @@
+import json
+
+from langchain_core.language_models.fake_chat_models import FakeListChatModel
+
+from evals.generate_compare import generate_compare_numeric
+from evals.generate_narrative import generate_narrative_questions
+
+QA = json.dumps({"question": "What supply risk did Apple describe for fiscal 2024?",
+                 "answer": "Concentrated suppliers in Asia."})
+
+
+def _fact(db, ticker, metric, year):
+    return db.execute("select value from facts f join companies c using (cik) "
+                      "where c.ticker=%s and metric=%s and fiscal_year=%s", (ticker, metric, year)).fetchone()[0]
+
+
+def test_compare_numeric_grounded_and_multi_company(seeded_db):
+    items = generate_compare_numeric(seeded_db, n=6, seed=7)
+    assert items and all(i.kind == "compare" and len(i.expected_values) == 2 for i in items)
+    assert any(len({ev.ticker for ev in i.expected_values}) == 2 for i in items)
+    for i in items:
+        for ev in i.expected_values:
+            assert _fact(seeded_db, ev.ticker, ev.metric, ev.fiscal_year) == ev.value
+
+
+def test_narrative_items_point_at_their_source_chunk(seeded_db):
+    llm = FakeListChatModel(responses=[QA] * 10)
+    items = generate_narrative_questions(seeded_db, llm, n=4, seed=7, min_tokens=0)
+    assert len(items) == 4 and all(i.kind == "narrative" and len(i.gold_chunk_hashes) == 1 for i in items)
+    hashes = [i.gold_chunk_hashes[0] for i in items]
+    rows = seeded_db.execute("select content_hash, section from chunks where content_hash = any(%s)", (hashes,)).fetchall()
+    assert {r[0] for r in rows} == set(hashes)
+    assert all(i.gold_sections == [dict(rows)[i.gold_chunk_hashes[0]]] for i in items)
+    assert items[0].reference_answer == "Concentrated suppliers in Asia."
+    assert {i.id.split("-")[1] for i in items} == {"AAPL", "JPM"}  # spread across companies
+
+
+def test_narrative_skips_unparseable_llm_output(seeded_db):
+    llm = FakeListChatModel(responses=["not json", QA, QA, QA, QA])
+    items = generate_narrative_questions(seeded_db, llm, n=2, seed=7, min_tokens=0)
+    assert len(items) == 2
