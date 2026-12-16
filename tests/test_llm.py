@@ -89,3 +89,30 @@ def test_patient_does_not_wait_on_daily_quota():
     with pytest.raises(RuntimeError, match="PerDay"):
         patient(FailsThenAnswers(responses=["ok"], message=msg), sleep=slept.append).invoke("hi")
     assert slept == []
+
+
+def test_structured_model_builds_one_structured_runnable_per_model(monkeypatch):
+    from pydantic import BaseModel
+    from filings import llm as llm_mod
+
+    class Schema(BaseModel):
+        word: str
+
+    calls = []
+
+    class Fake(FakeListChatModel):
+        def with_structured_output(self, schema, include_raw=False, **kw):
+            calls.append((self.responses[0], schema, include_raw))
+            return FakeListChatModel(responses=["x"])
+
+    monkeypatch.setattr(llm_mod, "_one", lambda m: Fake(responses=[m]))
+    llm_mod.structured_model(replace(BASE, chat_model="m1, m2"), Schema)
+    assert calls == [("m1", Schema, True), ("m2", Schema, True)]
+
+
+def test_judge_model_chain_built_from_judge_setting(monkeypatch):
+    from filings import llm as llm_mod
+    built = []
+    monkeypatch.setattr(llm_mod, "_one", lambda m: built.append(m) or FakeListChatModel(responses=["ok"]))
+    llm_mod.judge_model(replace(BASE, chat_model="a", judge_model="j1,j2"))
+    assert built == ["j1", "j2"]

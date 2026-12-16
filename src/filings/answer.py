@@ -22,3 +22,7 @@ class Answer:
     input_tokens: int = 0
     output_tokens: int = 0
     latency_ms: int = 0
+    plan: dict | None = None            # graph only: the validated QueryPlan
+    verified: bool | None = None        # graph only: passed verify (None = not checked)
+    metrics_table: list[dict] = field(default_factory=list)
+    models: list[str] = field(default_factory=list)  # models that actually served the calls

@@ -14,6 +14,9 @@ class Settings:
     embedding_dim: int
     price_input_per_mtok: float
     price_output_per_mtok: float
+    judge_model: str = ""  # empty: use chat_model
+    rerank_model: str = "Alibaba-NLP/gte-reranker-modernbert-base"  # "none" disables reranking
+    verify_judge: bool = True
 
 
 def load_settings() -> Settings:
@@ -30,4 +33,7 @@ def load_settings() -> Settings:
         embedding_dim=int(env.get("EMBEDDING_DIM", "1536")),
         price_input_per_mtok=float(env.get("PRICE_INPUT_PER_MTOK", "0")),
         price_output_per_mtok=float(env.get("PRICE_OUTPUT_PER_MTOK", "0")),
+        judge_model=env.get("JUDGE_MODEL") or env.get("CHAT_MODEL", "gpt-6-luna"),
+        rerank_model=env.get("RERANK_MODEL", "Alibaba-NLP/gte-reranker-modernbert-base"),
+        verify_judge=env.get("VERIFY_JUDGE", "true").strip().lower() not in ("false", "0", "no", "off"),
     )

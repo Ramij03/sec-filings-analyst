@@ -4,6 +4,7 @@ import time
 from langchain_anthropic import ChatAnthropic
 from langchain_core.language_models import BaseChatModel
 from langchain_core.runnables import Runnable, RunnableLambda
+from pydantic import BaseModel
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_openai import ChatOpenAI
 
@@ -44,10 +45,29 @@ def patient(llm: Runnable, retries: int = 6, wait_s: float = 30, sleep=time.slee
     return RunnableLambda(call)
 
 
+def _names(models: str) -> list[str]:
+    """Model settings may list several models, comma-separated, in fallback order."""
+    return [m.strip() for m in models.split(",") if m.strip()]
+
+
 def build_chain(settings: Settings) -> Runnable:
-    """CHAT_MODEL may list several models, comma-separated, in fallback order."""
-    return with_fallbacks([_one(m.strip()) for m in settings.chat_model.split(",") if m.strip()])
+    return with_fallbacks([_one(m) for m in _names(settings.chat_model)])
 
 
 def chat_model(settings: Settings) -> Runnable:
     return patient(build_chain(settings))
+
+
+def judge_model(settings: Settings) -> Runnable:
+    """A separate chain so the judge need not be the model whose answers it grades."""
+    return patient(with_fallbacks([_one(m) for m in _names(settings.judge_model or settings.chat_model)]))
+
+
+def structured_model(settings: Settings, schema: type[BaseModel]) -> Runnable:
+    """Chat chain whose output is {"raw": AIMessage, "parsed": schema | None, "parsing_error": ...}.
+
+    Structured output is applied per model, before the fallbacks: the patient() wrapper has no
+    with_structured_output, and include_raw keeps token usage and the served model name.
+    """
+    return patient(with_fallbacks([_one(m).with_structured_output(schema, include_raw=True)
+                                   for m in _names(settings.chat_model)]))

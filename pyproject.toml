@@ -12,6 +12,7 @@ dependencies = [
     "langchain-google-genai>=4.6.0",
     "langchain-openai>=1.8.10",
     "langchain-text-splitters>=1.2.0",
+    "langgraph>=1.3",
     "lxml>=6.2.1",
     "pgvector>=0.5.1",
     "psycopg[binary]>=3.3.10",
