@@ -5,7 +5,7 @@ import pytest
 from langchain_core.language_models.fake_chat_models import FakeListChatModel
 
 from evals.golden_schema import ExpectedValue, GoldenItem
-from evals.judge import judge_faithfulness
+from filings.judge import judge_faithfulness
 from evals.run_eval import run_eval
 from evals.scoring import mrr, recall_at_k, score_item
 from filings.answer import Answer, Citation

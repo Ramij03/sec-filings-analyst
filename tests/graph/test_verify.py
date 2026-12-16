@@ -1,0 +1,61 @@
+import pytest
+from langchain_core.messages import AIMessage
+from langchain_core.runnables import RunnableLambda
+
+from filings.graph.nodes.generate import parse_citations
+from filings.graph.nodes.verify import verify_answer
+from tests.graph.helpers import bundle, chunk, fact
+
+
+def check(text, b, chunks=(), judge=None):
+    chunks = list(chunks)
+    return verify_answer(text, parse_citations(text, b, chunks), b, chunks, judge)
+
+
+def test_compliant_answer_passes():
+    assert check("Apple's revenue in fiscal 2024, ended September 28, 2024, was $391.0 billion [F1].", bundle(fact())) == []
+
+
+def test_invented_number_flagged():
+    assert check("Revenue was $400 billion [F1].", bundle(fact())) == ["unsupported number: $400 billion"]
+
+
+def test_excerpt_number_in_millions_supports_answer():
+    assert check("Net revenue was $182.4 billion [C1].", bundle(), [chunk(text="Total net revenue 182,447")]) == []
+
+
+def test_number_only_in_uncited_excerpt_is_flagged():
+    chunks = [chunk(1, "Total 5,000"), chunk(2, "Total net revenue 182,447")]
+    assert check("Net revenue was $182.4 billion [C1].", bundle(), chunks) == ["unsupported number: $182.4 billion"]
+
+
+def test_unknown_citation_flagged():
+    assert check("Revenue was $391.0 billion [F1] [F7].", bundle(fact())) == ["unknown citation [F7]"]
+
+
+def test_numbers_without_citations_flagged():
+    assert check("Revenue was $391.0 billion.", bundle(fact())) == ["answer has numbers but cites nothing"]
+
+
+def test_computed_change_passes():
+    b = bundle(fact("F1", "100"), fact("F2", "110", year=2025), fact("F3", "10.00", metric="revenue_change_pct", unit="%",
+                                                                       ref="computed|x"))
+    assert check("Revenue rose 10.00% [F3] to $110 [F2].", b) == []
+
+
+def _judge(reply):
+    return RunnableLambda(lambda msgs: AIMessage(reply))
+
+
+def test_low_judge_score_flags_claims():
+    j = _judge('{"score": 0.2, "unsupported_claims": ["growth came from Mars"]}')
+    assert check("Growth came from Mars [C1].", bundle(), [chunk()], judge=j) == ["judge: growth came from Mars"]
+
+
+def test_judge_error_is_ignored_and_judge_skipped_without_chunk_citations():
+    def boom(msgs):
+        raise TimeoutError("judge timed out")
+    assert check("Drivers were services [C1].", bundle(), [chunk()], judge=RunnableLambda(boom)) == []
+    calls = []
+    j = RunnableLambda(lambda m: calls.append(1) or AIMessage('{"score": 0.0, "unsupported_claims": ["x"]}'))
+    assert check("Revenue was $391.0 billion [F1].", bundle(fact()), judge=j) == [] and calls == []

@@ -113,7 +113,7 @@ def main() -> None:
     from filings.db.connection import connect
     from filings.ingest.embed import make_embedder
     from filings.llm import chat_model
-    from evals.judge import judge_faithfulness
+    from filings.judge import judge_faithfulness
 
     p = argparse.ArgumentParser()
     p.add_argument("--system", choices=["baseline"], default="baseline")
