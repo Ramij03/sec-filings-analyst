@@ -65,3 +65,19 @@ def test_grouped_markers_count_as_citations():
     b = bundle(fact("F1", "100"), fact("F2", "110", year=2025))
     assert check("Revenue went from $100 to $110 [F1, F2].", b) == []
     assert check("Revenue was $110 [F2, F9].", b) == ["unknown citation [F9]"]
+
+
+def test_uncited_fact_does_not_back_a_number():  # review I2
+    b = bundle(fact("F1", "21400000000", metric="net_income", year=2023),
+               fact("F2", "17700000000", metric="net_income", year=2024))
+    assert check("Net income was $17.7 billion in fiscal 2024 [F1].", b) == ["unsupported number: $17.7 billion"]
+
+
+def test_answer_citing_nothing_is_flagged():  # review I4
+    assert check("Apple's main risk is supplier concentration.", bundle(), [chunk()]) == ["answer cites nothing"]
+
+
+def test_numbers_from_the_question_are_allowed():  # review I5
+    b, text = bundle(fact()), "No: revenue was $391.0 billion [F1], below $400 billion."
+    assert verify_answer(text, parse_citations(text, b, []), b, [], None,
+                         question="Was Apple's revenue above $400 billion in fiscal 2024?") == []

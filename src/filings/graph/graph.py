@@ -64,7 +64,7 @@ def build_graph(deps: Deps, cfg: GraphConfig):
 
     def verify(s: GraphState) -> GraphState:
         judge = deps.judge if cfg.verify_judge else None
-        return {"issues": verify_answer(s["text"], s["citations"], s["bundle"], s["chunks"], judge)}
+        return {"issues": verify_answer(s["text"], s["citations"], s["bundle"], s["chunks"], judge, s["question"])}
 
     def respond(s: GraphState) -> GraphState:
         if s["plan"].abstain_reason:

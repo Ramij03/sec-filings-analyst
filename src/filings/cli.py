@@ -39,8 +39,14 @@ def ask_main() -> None:
     parser.add_argument("question")
     args = parser.parse_args()
     logging.basicConfig(level=logging.WARNING)
-    a = make_system(load_settings())(args.question)
-    print(a.text, "\n")
+    print(format_answer(make_system(load_settings())(args.question)))
+
+
+def format_answer(a) -> str:
+    lines = [a.text, ""]
     for c in a.citations:
-        print(f"[{c.id}] {c.snippet[:200]}{'…' if len(c.snippet) > 200 else ''}\n     {c.filing_url}")
-    print(f"\nverified: {a.verified} | plan: {json.dumps(a.plan)} | models: {', '.join(a.models)} | {a.latency_ms} ms")
+        lines.append(f"[{c.id}] {c.snippet[:200]}{'…' if len(c.snippet) > 200 else ''}\n     {c.filing_url}")
+    if a.abstained and a.metrics_table:  # an unverified answer still shows what was found
+        lines += ["Found in the filings:"] + [f"  [{f['id']}] {f['snippet']}" for f in a.metrics_table]
+    lines.append(f"\nverified: {a.verified} | plan: {json.dumps(a.plan)} | models: {', '.join(a.models)} | {a.latency_ms} ms")
+    return "\n".join(lines)

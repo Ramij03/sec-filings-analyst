@@ -67,3 +67,12 @@ def test_catalog_from_db(seeded_db):
 def test_prompt_keeps_out_of_scope_narrow():
     p = planner_prompt(CATALOG)
     assert "not listed is not out_of_scope" in p and "operating details" in p
+
+
+def test_model_written_abstain_reason_is_ignored():  # review minor, re-graded
+    assert validate_plan(plan(abstain_reason="N/A"), CATALOG).abstain_reason is None
+
+
+def test_prompt_year_rules_for_latest_and_growth():  # review I7
+    p = planner_prompt(CATALOG)
+    assert '"latest" or "most recent": leave fiscal_years empty' in p and "also include the year before" in p

@@ -32,9 +32,9 @@ def test_matches_any_tolerates_rounding():
 @pytest.mark.parametrize("text,expected", [
     ("revenue of $1.2bn", [Decimal("1200000000")]),
     ("$350mn in fees", [Decimal("350000000")]),
-    ("trading at 1.5x sales", []),
-    ("up 2.0pp", []),
-    ("1,234x", []),
+    ("trading at 1.5x sales", [Decimal("1.5")]),  # whole value with its unit, never a partial "1" or "1,23"
+    ("up 2.0pp", [Decimal("2.0")]),
+    ("1,234x", [Decimal("1234")]),
 ])
 def test_no_backtracking_into_wrong_values(text, expected):
     assert extract_numbers(text) == expected
@@ -74,3 +74,24 @@ def test_supported_is_rounding_aware():
 def test_excerpt_in_millions_supports_scaled_answer():
     assert supported_by_text(q("$184.4 billion"), "Sales and other operating revenues 184,432")
     assert not supported_by_text(q("$184.4 billion"), "Total 19,100")
+
+
+def test_declines_are_supported_by_signed_change_facts():  # review I1
+    facts = [Decimal("-3708000000"), Decimal("-17.35"), Decimal("-5.30"), Decimal("-1200000000")]
+    for text in ["a decrease of $3.7 billion, or 17.35%", "down $3.7 billion", "−17.35%", "–5.3%", "($1.2 billion)"]:
+        qs = quantities(text)
+        assert qs and all(supported(q, facts) for q in qs), text
+
+
+def test_month_like_words_do_not_hide_numbers():  # review I3
+    assert [q.raw for q in quantities("Decreased 12% while Marketing 5 and Augmented 7.5%")] == ["12%", "5", "7.5%"]
+
+
+def test_unit_suffixes_are_quantities():  # review I3
+    assert [q.raw for q in quantities("up 1.2pp, 50 bps and 3.5x")] == ["1.2pp", "50 bps", "3.5x"]
+
+
+def test_lists_item_ranges_day_first_dates_and_weeks_are_not_quantities():  # review I5
+    text = ("1. Supply chain\n2) Demand\nSee Items 7 and 8, Notes 4 and 5. "
+            "Fiscal year ended 28 September 2024, a 52 weeks period.")
+    assert quantities(text) == []

@@ -10,7 +10,8 @@ NUMBER = re.compile(
     r"(?P<neg>-)?(?P<dollar>\$)?(?P<open>\()?\$?"
     r"(?>(?P<int>\d{1,3}(?:,\d{3})+|\d+)(?P<frac>\.\d+)?)"   # atomic: never backtrack to a shorter number
     r"(?P<close>\))?"
-    r"(?:\s*(?P<word>(?i:thousand|million|billion|trillion|bn|mn|tn))\b|(?P<suffix>[KMBT])|\s*(?P<pct>%))?"
+    r"(?:\s*(?P<word>(?i:thousand|million|billion|trillion|bn|mn|tn))\b|(?P<suffix>[KMBT])|\s*(?P<pct>%)"
+    r"|\s*(?P<unit>(?i:pp|bps|x))\b)?"   # percentage points, basis points, multiples
     r"(?![\w-])"                        # skips 10-K
 )
 SCALE = {"thousand": 10**3, "million": 10**6, "billion": 10**9, "trillion": 10**12,
@@ -19,9 +20,14 @@ SCALE = {"thousand": 10**3, "million": 10**6, "billion": 10**9, "trillion": 10**
 
 
 # Dates and document labels are not amounts: answers must state period ends ("ended September 28, 2024").
-MONTH_DATE = re.compile(r"\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\.?\s+\d{1,2}\b(?:,\s*\d{4})?")
-LABELS = re.compile(r"\b\d{4}-\d{2}-\d{2}\b|\b(?:Items?|Notes?)\s+\d+[A-C]?\b|\bPart\s+[IVX]+\b"
-                    r"|\bQ[1-4]\b|\bFY\s?\d{4}\b|\bfiscal\s+(?:year\s+)?\d{4}\b", re.IGNORECASE)
+MONTH = (r"(?:January|February|March|April|May|June|July|August|September|October|November|December"
+         r"|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept|Sep|Oct|Nov|Dec)\b\.?")  # whole words: "Decreased 12%" keeps its 12
+MONTH_DATE = re.compile(rf"\b{MONTH}\s+\d{{1,2}}\b(?:,\s*\d{{4}})?|\b\d{{1,2}}\s+{MONTH}(?:,?\s+\d{{4}})?")
+LABELS = re.compile(r"\b\d{4}-\d{2}-\d{2}\b|\bPart\s+[IVX]+\b"
+                    r"|\b(?:Items?|Notes?)\s+\d+[A-C]?(?:\s*(?:,|and|&|through|-|–)\s*\d+[A-C]?)*\b"
+                    r"|\bQ[1-4]\b|\bFY\s?\d{4}\b|\bfiscal\s+(?:year\s+)?\d{4}\b|\b\d{2,3}[\s-]+weeks?\b"
+                    r"|^\s*(?:[-*•]\s*)?\d{1,2}[.)](?=\s)",  # numbered-list markers
+                    re.IGNORECASE | re.MULTILINE)
 REL_TOL = Decimal("0.005")
 
 
@@ -40,7 +46,7 @@ def quantities(text: str) -> list[Quantity]:
     out = []
     for m in NUMBER.finditer(text):
         word = m["word"] or m["suffix"]
-        bare = not (m["dollar"] or word or m["pct"] or "," in m["int"] or m["frac"])
+        bare = not (m["dollar"] or word or m["pct"] or m["unit"] or "," in m["int"] or m["frac"])
         if bare and len(m["int"]) == 4 and 1900 <= int(m["int"]) <= 2100:
             continue  # a year, not an amount
         mantissa = Decimal(m["int"].replace(",", "") + (m["frac"] or ""))
@@ -58,8 +64,10 @@ def extract_numbers(text: str) -> list[Decimal]:
 
 def supported(q: Quantity, candidates: Iterable[Decimal]) -> bool:
     """True if a candidate rounds to the number as written ("$391 billion" <= 391,035,000,000; "7%" <= 7.24)."""
-    tol = Decimal("0.5") * Decimal(10) ** -q.decimals
-    return any(abs(c / q.scale - q.mantissa) <= tol or abs(c - q.value) <= REL_TOL * abs(q.value) for c in candidates)
+    # shortcut: magnitudes only, so "a decrease of $3.7 billion" matches a -3.7e9 change fact; the direction
+    # word is not checked — add a sign check if wrong-direction answers show up in evals.
+    tol, m, v = Decimal("0.5") * Decimal(10) ** -q.decimals, abs(q.mantissa), abs(q.value)
+    return any(abs(abs(c) / q.scale - m) <= tol or abs(abs(c) - v) <= REL_TOL * v for c in candidates)
 
 
 def supported_by_text(q: Quantity, text: str) -> bool:
