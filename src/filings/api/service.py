@@ -1,0 +1,192 @@
+"""Serves /ask: guards first (so their status codes are real), then the graph in a worker thread.
+
+The worker owns everything that must happen exactly once per request (query_log row, cache write, budget
+settle, semaphore release), so a slow or vanished client can never leak a reservation.
+"""
+import hashlib
+import logging
+import math
+import queue
+import threading
+import time
+from dataclasses import dataclass, field
+from datetime import datetime, time as dtime, timezone
+from typing import Iterator
+
+import psycopg
+from pgvector.psycopg import register_vector
+from psycopg_pool import ConnectionPool
+
+from filings.answer import Answer, answer_to_dict
+from filings.api.guards import Budget, RateLimiter
+from filings.config import Settings
+from filings.db import queries as q
+from filings.graph.graph import Deps, build_graph, graph_events, with_conn
+from filings.graph.state import GraphConfig
+
+log = logging.getLogger(__name__)
+
+RATE_LIMITED = "Too many questions from your address. Please wait a minute and try again."
+BUDGET_REACHED = ("Today's demo budget is used up. Cached example questions still work; "
+                  "new questions reopen tomorrow (UTC).")
+BUSY = "The analyst is busy with other questions. Please try again in a few seconds."
+TIMED_OUT = "That question took too long to answer. Please try again or ask something narrower."
+FAILED = "Something went wrong while answering. Please try again."
+
+EXAMPLES = [
+    "What was Apple's revenue in fiscal 2025?",
+    "Compare Microsoft's and Alphabet's net income in fiscal 2025.",
+    "How did NVIDIA's gross margin change from fiscal 2024 to fiscal 2025?",
+    "What supply chain risks does Tesla describe in its 2025 10-K?",
+    "How did JPMorgan Chase's net income change in fiscal 2025?",
+    "Should I buy Tesla stock?",
+]
+
+
+@dataclass(frozen=True)
+class Refused:
+    status: int
+    detail: str
+    retry_after: int | None = None
+    examples: list[str] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class Stream:
+    events: Iterator[dict]
+
+
+def configure_conn(conn: psycopg.Connection) -> None:
+    """Pool hook: vector type on every connection; commit so the pool gets it back idle."""
+    register_vector(conn)
+    conn.commit()
+
+
+def utc_midnight() -> datetime:
+    return datetime.combine(datetime.now(timezone.utc).date(), dtime(), tzinfo=timezone.utc)
+
+
+class AskService:
+    def __init__(self, settings: Settings, pool: ConnectionPool, deps: Deps, cfg: GraphConfig,
+                 budget: Budget, limiter: RateLimiter, examples: list[str] = EXAMPLES):
+        self.s, self.pool, self.deps, self.cfg = settings, pool, deps, cfg
+        self.budget, self.limiter, self.examples = budget, limiter, examples
+        self.sem = threading.BoundedSemaphore(settings.max_concurrent)
+        # a cached answer is only reused by the same models and pipeline settings
+        self.version = hashlib.sha256("|".join([settings.chat_model, settings.embedding_model, settings.rerank_model,
+                                                str(settings.verify_judge), repr(cfg)]).encode()).hexdigest()[:16]
+
+    def catalog(self) -> list[dict]:
+        return [{"ticker": c.ticker, "name": c.name, "years": c.years} for c in self.deps.catalog.values()]
+
+    def ready(self) -> tuple[bool, str]:
+        try:
+            with self.pool.connection() as conn:
+                ok = q.has_chunks(conn, self.deps.embedder.name)
+        except Exception:
+            log.exception("health_db_failed")
+            return False, "database unavailable"
+        return (True, "ok") if ok else (False, f"no chunks embedded with {self.deps.embedder.name}; run ingest")
+
+    def cache_key(self, question: str) -> str:
+        norm = " ".join(question.lower().split()).rstrip("?!. ")
+        return hashlib.sha256(f"{self.version}|{norm}".encode()).hexdigest()
+
+    def feedback(self, request_id: str, rating: str, comment: str) -> bool:
+        with self.pool.connection() as conn:
+            return q.set_feedback(conn, request_id, rating, comment)
+
+    def start(self, question: str, request_id: str, client: str) -> Refused | Stream:
+        if (wait := self.limiter.check(client)) is not None:
+            return Refused(429, RATE_LIMITED, retry_after=math.ceil(wait))
+        key = self.cache_key(question)
+        if (hit := self._cached(key, question, request_id)) is not None:
+            return Stream(iter([hit]))
+        if not self.budget.try_reserve():
+            return Refused(503, BUDGET_REACHED, examples=self.examples)
+        if not self.sem.acquire(blocking=False):
+            self.budget.settle(0.0)
+            return Refused(503, BUSY, retry_after=10)
+        out, cancel = queue.Queue(), threading.Event()
+        threading.Thread(target=self._run, args=(question, request_id, key, out, cancel), daemon=True).start()
+        return Stream(self._relay(out, cancel))
+
+    def _cached(self, key: str, question: str, request_id: str) -> dict | None:
+        try:
+            with self.pool.connection() as conn:
+                d = q.cache_get(conn, key, self.s.cache_ttl_days)
+                if d is not None:
+                    q.log_query(conn, {"request_id": request_id, "question": question, "cached": True,
+                                       "cost_usd": 0, "latency_ms": 0, "answer": d["text"], "plan": d["plan"],
+                                       "verified": d["verified"], "abstained": d["abstained"]})
+        except Exception:
+            log.exception("cache_read_failed")  # a broken cache must not block answering
+            return None
+        return None if d is None else {"type": "answer", "request_id": request_id, "cached": True, "answer": d}
+
+    def _relay(self, out: queue.Queue, cancel: threading.Event) -> Iterator[dict]:
+        deadline = time.monotonic() + self.s.request_timeout_s
+        try:
+            while True:
+                try:
+                    ev = out.get(timeout=max(0.0, deadline - time.monotonic()))
+                except queue.Empty:
+                    yield {"type": "error", "detail": TIMED_OUT}
+                    return
+                if ev is None:
+                    return
+                yield ev
+        finally:
+            cancel.set()  # deadline passed or client left: the worker stops at the next node
+
+    def _run(self, question: str, rid: str, key: str, out: queue.Queue, cancel: threading.Event) -> None:
+        started, answer, error, node_ms = time.monotonic(), None, None, {}
+        try:
+            with self.pool.connection() as conn:
+                graph = build_graph(with_conn(self.deps, conn), self.cfg)
+                config = {"run_name": "ask", "metadata": {"request_id": rid}}  # LangSmith, when enabled by env
+                for ev in graph_events(question, graph, config):
+                    if ev["type"] == "node":
+                        node_ms[ev["node"]] = node_ms.get(ev["node"], 0) + ev["ms"]
+                        out.put(ev)
+                    else:
+                        answer = ev["answer"]
+                        out.put({"type": "answer", "request_id": rid, "cached": False,
+                                 "answer": answer_to_dict(answer)})
+                    if cancel.is_set() and answer is None:
+                        error = "timeout"
+                        break
+        except Exception as e:
+            error = type(e).__name__
+            log.exception("ask_failed", extra={"request_id": rid})
+            out.put({"type": "error", "detail": FAILED})
+        finally:
+            self._finish(rid, question, key, answer, error, started, node_ms)
+            out.put(None)
+
+    def cost(self, a: Answer | None) -> float:
+        if a is None:  # failed or cut off: tokens unknown, charge the full reservation
+            return self.s.max_cost_per_request_usd
+        # shortcut: one price pair for every model in the fallback chain; per-model prices when fallbacks differ.
+        return ((a.input_tokens * self.s.price_input_per_mtok + a.output_tokens * self.s.price_output_per_mtok) / 1e6
+                + self.s.extra_cost_per_question_usd)
+
+    def _finish(self, rid, question, key, answer: Answer | None, error, started, node_ms) -> None:
+        cost = self.cost(answer)
+        row = {"request_id": rid, "question": question, "cached": False, "cost_usd": cost, "error": error,
+               "latency_ms": int((time.monotonic() - started) * 1000), "node_ms": node_ms}
+        if answer is not None:
+            row |= {"plan": answer.plan, "answer": answer.text, "verified": answer.verified,
+                    "abstained": answer.abstained, "input_tokens": answer.input_tokens,
+                    "output_tokens": answer.output_tokens, "tokens": answer.input_tokens + answer.output_tokens,
+                    "models": answer.models}
+        try:
+            with self.pool.connection() as conn:
+                q.log_query(conn, row)
+                if answer is not None and error is None and answer.verified is True and not answer.abstained:
+                    q.cache_put(conn, key, answer_to_dict(answer))  # only verified answers are reused
+        except Exception:
+            log.exception("query_log_failed", extra={"request_id": rid})
+        finally:
+            self.budget.settle(cost)
+            self.sem.release()
