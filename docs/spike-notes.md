@@ -31,3 +31,11 @@ Fixed: NVDA and AMZN report capex as `PaymentsToAcquireProductiveAssets` → add
   sit inside **Item 15** (~1M chars). Consequence for Plan 2: a section filter on "7" finds nothing for JPM; the planner must
   fall back to no section filter (or Item 15) when the requested section is tiny.
 - edgartools not tried: the custom splitter handled both styles after the review fixes, so no new dependency.
+
+## After the first real ingest
+- **Page headers:** MSFT prints a bare "Item 1A" header on every page; the splitter kept one page per section
+  (Risk Factors = 2 chunks). Fixed: consecutive headings of the same Item merge into one section. MSFT 1A is now 81k chars.
+- **Where MD&A lives varies:** JPM → Item 15, CVX → Item 14 ("Financial Table of Contents"), NVDA financial statements → Item 15.
+  Text is captured either way; Plan 2 must treat section filters as a hint, not a hard filter.
+- **Gemini free tier:** embeddings are limited to 30k tokens/minute *and* 1,000 requests/day (each chunk counts as one).
+  The full corpus is ~4,400 chunks, so about 4–5 days on the free tier.

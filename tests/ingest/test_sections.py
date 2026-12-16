@@ -56,3 +56,13 @@ def test_lowercase_continuation_is_not_a_heading():
     html = f"<html><body><div>Item 1A. Risk Factors</div><p>{FILLER}</p><div>Item 7 of this report has more.</div><p>{FILLER} End.</p></body></html>"
     secs = split_items(html)
     assert [s.item for s in secs] == ["1A"] and secs[0].text.endswith("End.")
+
+
+def test_repeated_page_headers_merge_into_one_section():
+    page = lambda n: f"<p>Risk page {n}. {FILLER}</p>"
+    html = ("<html><body><table><tr><td>Item 1A.</td><td>Risk Factors</td></tr><tr><td>Item 7.</td><td>MD&amp;A</td></tr></table>"
+            "<div>ITEM 1A. RISK FACTORS</div>" + page(1) + "<div>Item 1A</div>" + page(2) + "<div>Item 1A</div>" + page(3)
+            + "<div>ITEM 7. MANAGEMENT'S DISCUSSION</div>" + f"<p>{FILLER}</p>" + "</body></html>")
+    secs = {s.item: s for s in split_items(html)}
+    assert all(f"Risk page {n}." in secs["1A"].text for n in (1, 2, 3))
+    assert secs["1A"].title.startswith("RISK FACTORS")

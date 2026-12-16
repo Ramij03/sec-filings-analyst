@@ -43,16 +43,23 @@ def split_items(html: str) -> list[Section]:
     lines = _lines(html)
     heads = [(i, m) for i, ln in enumerate(lines)
              if len(ln) <= MAX_HEADING_LEN and (m := HEADING.match(ln)) and _is_title(m.group(2))]
-    # Each Item appears in the TOC and again as a real heading; the real one has the longest body.
-    best: dict[str, tuple[int, str, str]] = {}
+    # Runs: consecutive headings of the same Item are one section (page headers repeat "Item 1A" on every page).
+    runs: list[list] = []  # [start_line, item, titles, body_lines]
     for n, (i, m) in enumerate(heads):
         end = heads[n + 1][0] if n + 1 < len(heads) else len(lines)
-        body = lines[i + 1:end]
-        title = m.group(2).strip() or (body[0] if body else "")
-        if m.group(2).strip() == "" and body:
-            body = body[1:]
+        item, rest, body = m.group(1).upper(), m.group(2).strip(), lines[i + 1:end]
+        if runs and runs[-1][1] == item:
+            runs[-1][2].append(rest)
+            runs[-1][3] += body
+        else:
+            runs.append([i, item, [rest], list(body)])
+    # Each Item appears in the TOC and again in the body; the body run is the longest.
+    best: dict[str, tuple[int, str, str]] = {}
+    for start, item, titles, body in runs:
+        title = next((t for t in titles if t), "")
+        if not title and body:
+            title, body = body[0], body[1:]
         text = "\n".join(body)
-        item = m.group(1).upper()
         if item not in best or len(text) > len(best[item][2]):
-            best[item] = (i, title, text)
-    return [Section(item, title, text) for item, (i, title, text) in sorted(best.items(), key=lambda kv: kv[1][0])]
+            best[item] = (start, title, text)
+    return [Section(item, title, text) for item, (start, title, text) in sorted(best.items(), key=lambda kv: kv[1][0])]

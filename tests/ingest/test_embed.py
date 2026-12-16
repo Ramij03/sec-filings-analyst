@@ -74,3 +74,18 @@ def test_retries_after_quota_error():
     client, clock = FakeGemini(fail_first=2), Clock()
     out = _embedder(client, clock).embed(["hello"])
     assert len(out) == 1 and len(clock.slept) >= 2
+
+
+def test_retries_after_dropped_connection():
+    client, clock = FakeGemini(), Clock()
+    calls = {"n": 0}
+    real = client.embed_documents
+
+    def flaky(texts, **kw):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RuntimeError("Error embedding content: [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred")
+        return real(texts, **kw)
+
+    client.embed_documents = flaky
+    assert len(_embedder(client, clock).embed(["hello"])) == 1 and calls["n"] == 2

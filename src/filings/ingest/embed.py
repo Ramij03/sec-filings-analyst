@@ -29,6 +29,7 @@ class GeminiEmbedder:
 
     QUOTA_RETRIES = 6
     QUOTA_WAIT_S = 30
+    TRANSIENT = ("RESOURCE_EXHAUSTED", "UNAVAILABLE", "SSL", "EOF occurred", "Connection", "timed out")
 
     def __init__(self, model: str, dim: int, tokens_per_minute: int = 30_000, max_batch_tokens: int = 20_000,
                  client=None, clock=time.monotonic, sleep=time.sleep):
@@ -68,7 +69,8 @@ class GeminiEmbedder:
                 # shortcut: same task type for documents and queries; try RETRIEVAL_DOCUMENT/QUERY if evals show a gap.
                 return self._client.embed_documents(batch, batch_size=len(batch), output_dimensionality=self._dim)
             except Exception as e:
-                if "RESOURCE_EXHAUSTED" not in str(e) or attempt == self.QUOTA_RETRIES - 1:
+                transient = any(k in str(e) for k in self.TRANSIENT)
+                if not transient or attempt == self.QUOTA_RETRIES - 1:
                     raise
                 self._sleep(self.QUOTA_WAIT_S)
 
