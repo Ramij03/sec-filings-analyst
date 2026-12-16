@@ -85,7 +85,7 @@ def main() -> None:
     from filings.baseline.naive import baseline_answer
     from filings.config import load_settings
     from filings.db.connection import connect
-    from filings.ingest.embed import OpenAIEmbedder
+    from filings.ingest.embed import make_embedder
     from filings.llm import chat_model
     from evals.judge import judge_faithfulness
 
@@ -96,7 +96,7 @@ def main() -> None:
     args = p.parse_args()
 
     settings = load_settings()
-    conn, llm, emb = connect(settings.database_url), chat_model(settings), OpenAIEmbedder(settings.embedding_model)
+    conn, llm, emb = connect(settings.database_url), chat_model(settings), make_embedder(settings)
     items = load_golden()
     if args.subset == "smoke":  # first 5 of each kind: cheap check before a full run
         items = [i for kind in ("numeric", "narrative", "compare", "abstain")

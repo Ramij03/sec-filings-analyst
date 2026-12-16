@@ -8,7 +8,7 @@ from filings.config import load_settings
 from filings.db.connection import connect
 from filings.db.migrate import migrate
 from filings.ingest.edgar_client import EdgarClient
-from filings.ingest.embed import OpenAIEmbedder
+from filings.ingest.embed import make_embedder
 from filings.ingest.pipeline import ingest
 
 
@@ -25,7 +25,7 @@ def ingest_main() -> None:
     conn.close()
     conn = connect(settings.database_url)
     report = ingest(args.tickers, args.years, EdgarClient(settings.sec_user_agent),
-                    OpenAIEmbedder(settings.embedding_model), conn)
+                    make_embedder(settings), conn)
     conn.commit()  # each ticker commits itself; this guards against an implicit outer transaction
     conn.close()
     print(json.dumps(asdict(report), indent=2))

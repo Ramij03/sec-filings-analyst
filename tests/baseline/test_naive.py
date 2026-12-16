@@ -21,3 +21,14 @@ def test_baseline_prompt_contains_retrieved_chunk_text(seeded_db):
     hits = vector_search(seeded_db, FakeEmbedder().embed(["supply chain"])[0], k=2)
     assert all(h.text[:50] in spy.last_prompt for h in hits)
     assert "supply chain" in spy.last_prompt
+
+
+from langchain_core.language_models.fake_chat_models import GenericFakeChatModel  # noqa: E402
+from langchain_core.messages import AIMessage  # noqa: E402
+
+
+def test_block_content_replies_are_read_as_text(seeded_db):
+    """Gemini returns content as a list of blocks, not a string."""
+    llm = GenericFakeChatModel(messages=iter([AIMessage(content=[{"type": "text", "text": "Revenue rose [C1]."}])]))
+    a = baseline_answer("q", seeded_db, llm, FakeEmbedder(), k=3)
+    assert a.text == "Revenue rose [C1]." and [c.id for c in a.citations] == ["C1"]

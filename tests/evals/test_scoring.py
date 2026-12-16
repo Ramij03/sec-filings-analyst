@@ -138,3 +138,11 @@ def test_summary_has_accuracy_by_kind_and_abstain_precision(tmp_path):
     summary = run_eval(lambda q: answer(next(replies)), items, "fake", tmp_path)
     assert summary["accuracy_by_kind"] == {"numeric": 1.0, "compare": 0.0}
     assert summary["abstain_precision"] == 0.5   # 2 abstentions, 1 was right
+
+
+def test_judge_reads_block_content():
+    from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
+    from langchain_core.messages import AIMessage
+    llm = GenericFakeChatModel(messages=iter([AIMessage(content=[
+        {"type": "text", "text": '{"score": 0.75, "unsupported_claims": []}'}])]))
+    assert judge_faithfulness("claim", ["support"], llm) == 0.75

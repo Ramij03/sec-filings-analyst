@@ -7,7 +7,7 @@ import re
 import time
 
 import psycopg
-from langchain_core.language_models import BaseChatModel
+from langchain_core.runnables import Runnable
 from langchain_core.messages import HumanMessage, SystemMessage
 
 from filings.answer import Answer, Citation
@@ -20,14 +20,14 @@ SYSTEM = ("You answer questions about public companies using only the provided e
 MARKER = re.compile(r"\[C(\d+)\]")
 
 
-def baseline_answer(question: str, conn: psycopg.Connection, llm: BaseChatModel, embedder: Embedder,
+def baseline_answer(question: str, conn: psycopg.Connection, llm: Runnable, embedder: Embedder,
                     k: int = 5) -> Answer:
     started = time.monotonic()
     hits = vector_search(conn, embedder.embed([question])[0], k=k)
     context = "\n\n".join(f"[C{i}] ({h.ticker} FY{h.fiscal_year}, Item {h.section})\n{h.text}"
                           for i, h in enumerate(hits, 1))
     reply = llm.invoke([SystemMessage(SYSTEM), HumanMessage(f"Excerpts:\n{context}\n\nQuestion: {question}")])
-    text = str(reply.content)
+    text = reply.text  # joins text blocks; Gemini replies are block lists, not strings
 
     citations, seen = [], set()
     for n in (int(m) for m in MARKER.findall(text)):

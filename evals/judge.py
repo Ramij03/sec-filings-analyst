@@ -1,7 +1,7 @@
 """LLM judge: how much of an answer is supported by the excerpts it cites (0-1)."""
 import re
 
-from langchain_core.language_models import BaseChatModel
+from langchain_core.runnables import Runnable
 from langchain_core.messages import HumanMessage, SystemMessage
 from pydantic import BaseModel, Field
 
@@ -15,10 +15,10 @@ class Verdict(BaseModel):
     unsupported_claims: list[str] = []
 
 
-def judge_faithfulness(answer_text: str, cited_texts: list[str], llm: BaseChatModel) -> float:
+def judge_faithfulness(answer_text: str, cited_texts: list[str], llm: Runnable) -> float:
     if not cited_texts:
         return 0.0  # nothing cited, so nothing supports the answer
     excerpts = "\n\n".join(f"[{i}] {t}" for i, t in enumerate(cited_texts, 1))
     reply = llm.invoke([SystemMessage(PROMPT), HumanMessage(f"EXCERPTS:\n{excerpts}\n\nANSWER:\n{answer_text}")])
-    raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", str(reply.content).strip())
+    raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", reply.text.strip())
     return Verdict.model_validate_json(raw).score  # raises ValueError on malformed or out-of-range output
