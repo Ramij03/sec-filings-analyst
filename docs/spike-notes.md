@@ -24,7 +24,7 @@ Fixed: NVDA and AMZN report capex as `PaymentsToAcquireProductiveAssets` → add
 |---|---|---|---|
 | AAPL FY2026 | revenue | 478.8B (`RevenueFromContractWithCustomerExcludingAssessedTax`) | Total net sales $478,834M ✓ |
 | JPM FY2025 | revenue | 182.4B (`Revenues`) | Total net revenue $182,447M ✓ (`RevenuesNetOfInterestExpense` has the same value) |
-| CVX FY2025 | revenue | 189.0B (`Revenues`) | Total revenues and other income $189,031M ✓ (sales and other operating revenues alone: $184,432M) |
+| CVX FY2025 | revenue | 189.0B (`Revenues`) | "Total Revenues and Other Income … 189,031" ✓ (sales and other operating revenues alone: $184,432M; no golden question asks CVX revenue) |
 | CVX FY2025 | net income | 12.3B | Net income attributable to Chevron $12,299M ✓ |
 | WMT FY2026 | revenue | 713.2B (`Revenues`) | Total revenues $713,163M ✓ (FY2025 680,985 ✓, FY2024 648,125 ✓) |
 | WMT FY2026 | net income | 21.9B | Consolidated net income attributable to Walmart $21,893M ✓ |
@@ -53,3 +53,4 @@ Fixed by the CVX/WMT check: `RevenueFromContractWithCustomerExcludingAssessedTax
   max 726 model tokens (no truncation); appending text changes the vector (tail is read). ~25 chunks/s on Apple MPS.
 - 10 tickers × 3 years: 30 filings, 379 facts, 5,181 chunks in ~4 minutes. Re-run: `chunks_new = 0`.
 - A laptop sleeping mid-run freezes DNS lookups (no timeout applies); run long ingests under `caffeinate -i`.
+- Revenue (and every other metric) uses one XBRL tag per company across all three years, so "change" questions compare like with like.

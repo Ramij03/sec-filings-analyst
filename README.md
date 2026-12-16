@@ -37,13 +37,20 @@ Reports land in `evals/reports/` as JSON and Markdown.
 
 | System | Numeric acc. | Recall@5 | MRR | Abstain recall | False abstain | Faithfulness | p50 latency | Cost / question |
 |---|---|---|---|---|---|---|---|---|
-| Naive RAG baseline | 27.8% (single 36.7%, compare 10.0%) | 0.33 | 0.26 | 0.90 | 30.8% | 0.77 | 2.1 s | $0.00* |
+| Naive RAG baseline | 27.8% (numeric 36.7%, compare 10.0%) | 0.33 | 0.26 | 0.90 | 30.8% | 0.77 | 2.1 s | $0.00* |
 
 150 golden questions (60 numeric, 30 compare, 40 narrative, 20 abstain) over 10 companies × 3 fiscal years.
-Run 2026-12-16: chat `gemini-3.5-flash-lite` (fallback chain), embeddings `Alibaba-NLP/gte-modernbert-base` (local),
+Run 2026-12-16: chat = Gemini flash-lite fallback chain (served model per answer not recorded; the faithfulness judge
+runs on the same chain), embeddings `Alibaba-NLP/gte-modernbert-base` (local),
 top-5 vector search. Report: [`evals/reports/20261216T161923Z-baseline.md`](evals/reports/20261216T161923Z-baseline.md).
 \* free tiers; set `PRICE_*_PER_MTOK` for paid models.
 
 What it gets wrong: a figure from a nearby line (a cash *component* instead of total cash), the second company
 in a comparison missing from the top 5 passages, and refusing when the answer was retrievable (31% false abstain).
 These are the targets for the query graph (exact facts lookup, year/company filters, verification).
+
+Narrative retrieval, measured without the LLM (40 questions, one gold passage each):
+13 exact hits, 27 misses, 0 misses explained by the same paragraph in another year's filing.
+Top-5 passages are always from the right company but only 60% from the right fiscal year, and even with company + year
+filters the gold passage is found 15/40 times: ranking *within* a filing is the weak point (→ hybrid search + reranking).
+Neighbouring passages often answer too, so single-label recall is a lower bound.
