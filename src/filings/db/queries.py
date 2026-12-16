@@ -1,5 +1,7 @@
 """All SQL lives here. Parameterized queries only."""
 from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
 
 from pgvector import Vector
 import psycopg
@@ -116,3 +118,29 @@ def catalog(conn: psycopg.Connection) -> dict[str, CompanyInfo]:
            from companies co join filings f using (cik) where f.fiscal_year is not null
            group by co.ticker, co.name, co.fiscal_year_end_month order by co.ticker""").fetchall()
     return {t: CompanyInfo(t, name, list(years), fye) for t, name, years, fye in rows}
+
+
+@dataclass(frozen=True)
+class FactRow:
+    ticker: str
+    name: str
+    metric: str
+    fiscal_year: int
+    value: Decimal
+    unit: str
+    period_end: date
+    accession: str
+    xbrl_tag: str
+    filing_url: str
+
+
+def get_facts(conn: psycopg.Connection, tickers: list[str], years: list[int], metrics: list[str]) -> list[FactRow]:
+    if not (tickers and years and metrics):
+        return []
+    rows = conn.execute(
+        """select co.ticker, co.name, f.metric, f.fiscal_year, f.value, f.unit, f.period_end, f.accession,
+                  f.xbrl_tag, coalesce(fl.url, '')
+           from facts f join companies co using (cik) left join filings fl on fl.accession = f.accession
+           where co.ticker = any(%s) and f.fiscal_year = any(%s) and f.metric = any(%s) and f.fiscal_period = 'FY'
+           order by co.ticker, f.metric, f.fiscal_year""", (tickers, years, metrics)).fetchall()
+    return [FactRow(*r) for r in rows]
