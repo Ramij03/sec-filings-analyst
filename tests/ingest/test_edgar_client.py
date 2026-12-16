@@ -121,3 +121,26 @@ def test_list_10k_excludes_amendments_and_non_html():
                            "000032019324000123/aapl-20240928.htm")
     assert refs[0].period_end == date(2024, 9, 28)
     assert [r.accession for r in refs] == ["0000320193-24-000123", "0000320193-23-000106", "0000320193-21-000105"]
+
+
+def _page(acc, form, filed, period, doc):
+    return {"accessionNumber": [acc], "filingDate": [filed], "reportDate": [period], "form": [form],
+            "primaryDocument": [doc]}
+
+
+def test_ten_k_filings_pages_older_submissions_until_enough():
+    from filings.ingest.edgar_client import ten_k_filings
+    recent = {"cik": "19617", "filings": {
+        "recent": _page("0000019617-26-000010", "10-K", "2026-02-14", "2025-12-31", "jpm-2025.htm"),
+        "files": [{"name": "CIK0000019617-submissions-001.json"}, {"name": "CIK0000019617-submissions-002.json"},
+                  {"name": "CIK0000019617-submissions-003.json"}]}}
+    pages = {
+        "/submissions/CIK0000019617.json": recent,
+        "/submissions/CIK0000019617-submissions-001.json": _page("0000019617-25-000005", "424B2", "2025-03-01", "", "x.htm"),
+        "/submissions/CIK0000019617-submissions-002.json": _page("0000019617-25-000009", "10-K", "2025-02-14", "2024-12-31", "jpm-2024.htm"),
+        "/submissions/CIK0000019617-submissions-003.json": _page("0000019617-24-000009", "10-K", "2024-02-14", "2023-12-31", "jpm-2023.htm"),
+    }
+    rec = Recorder(lambda req, n: httpx.Response(200, json=pages[req.url.path]))
+    refs = ten_k_filings(EdgarClient(UA, http=rec.client), "19617", limit=2)
+    assert [r.period_end.year for r in refs] == [2025, 2024]
+    assert rec.calls == 3  # stopped before page 003

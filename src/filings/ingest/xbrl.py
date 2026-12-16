@@ -22,7 +22,7 @@ METRICS: dict[str, tuple[str, list[str]]] = {
     "cash": ("USD", ["CashAndCashEquivalentsAtCarryingValue"]),
     "long_term_debt": ("USD", ["LongTermDebtNoncurrent", "LongTermDebt"]),
     "operating_cash_flow": ("USD", ["NetCashProvidedByUsedInOperatingActivities"]),
-    "capex": ("USD", ["PaymentsToAcquirePropertyPlantAndEquipment"]),
+    "capex": ("USD", ["PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsToAcquireProductiveAssets"]),
 }
 ANNUAL_DAYS = range(350, 381)  # covers 52/53-week fiscal years
 

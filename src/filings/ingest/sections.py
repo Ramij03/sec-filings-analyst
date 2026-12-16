@@ -1,8 +1,11 @@
 """Split a 10-K HTML document into its Items (1, 1A, 7, ...), skipping the table of contents."""
 import re
+import warnings
 from dataclasses import dataclass
 
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, XMLParsedAsHTMLWarning
+
+warnings.filterwarnings("ignore", category=XMLParsedAsHTMLWarning)  # 10-Ks are iXBRL (XHTML); HTML parsing is intended
 
 # "Item 1A. Risk Factors", "ITEM 7:", "ITEMS 1 AND 2. BUSINESS AND PROPERTIES" (first number wins)
 HEADING = re.compile(r"^items?\s+(\d{1,2}[a-c]?)(?:\s*(?:and|&|,)\s*\d{1,2}[a-c]?)*\b\s*[.:\-–—]?\s*(.*)$",

@@ -8,7 +8,7 @@ import psycopg
 
 from filings.db import queries
 from filings.ingest.chunking import chunk_sections
-from filings.ingest.edgar_client import EdgarClient, list_10k_filings
+from filings.ingest.edgar_client import EdgarClient, ten_k_filings
 from filings.ingest.embed import Embedder
 from filings.ingest.sections import split_items
 from filings.ingest.xbrl import extract_annual_facts, fiscal_year_map
@@ -29,13 +29,12 @@ class IngestReport:
 
 def _ingest_ticker(ticker: str, years: int, client: EdgarClient, embedder: Embedder, conn):
     cik, name = client.cik_for_ticker(ticker)
-    filings = list_10k_filings(client.submissions(cik), cik, limit=years)
+    filings = ten_k_filings(client, cik, limit=years)
     if not filings:
         raise ValueError(f"no 10-K filings found for {ticker}")
     warnings = []
     if len(filings) < years:
-        # shortcut: reads only submissions' "recent" page; page filings.files if a company needs older 10-Ks.
-        warnings.append(f"found {len(filings)} of {years} 10-K filings in recent submissions")
+        warnings.append(f"found {len(filings)} of {years} 10-K filings")
     company_facts = client.company_facts(cik)
     fy_map = fiscal_year_map(company_facts, filings)
     facts, missing = extract_annual_facts(company_facts, cik, fy_map)

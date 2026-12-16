@@ -99,3 +99,22 @@ def list_10k_filings(submissions: dict, cik: str, limit: int) -> list[FilingRef]
         refs.append(FilingRef(acc, _pad(cik), form, date.fromisoformat(filed), date.fromisoformat(period), url))
     refs.sort(key=lambda r: r.filed_at, reverse=True)
     return refs[:limit]
+
+
+def _ten_ks_in(page: dict, cik: str) -> list[FilingRef]:
+    return list_10k_filings({"filings": {"recent": page}}, cik, limit=10**6)
+
+
+def ten_k_filings(client: EdgarClient, cik: str, limit: int) -> list[FilingRef]:
+    """Newest-first 10-Ks, reading older submission pages only until `limit` are found.
+
+    Heavy filers (banks) push 10-Ks out of the "recent" block within months.
+    """
+    subs = client.submissions(cik)
+    refs = _ten_ks_in(subs["filings"]["recent"], cik)
+    for f in subs["filings"].get("files", []):
+        if len(refs) >= limit:
+            break
+        refs += _ten_ks_in(client._get(f"{DATA_URL}/submissions/{f['name']}").json(), cik)
+    refs.sort(key=lambda r: r.filed_at, reverse=True)
+    return refs[:limit]
