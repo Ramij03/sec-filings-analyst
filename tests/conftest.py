@@ -38,3 +38,12 @@ def db(_migrated):
     yield conn
     conn.rollback()
     conn.close()
+
+
+@pytest.fixture
+def seeded_db(db):
+    from filings.ingest.pipeline import ingest
+    from tests.fakes import FakeEdgar, FakeEmbedder
+
+    ingest(["AAPL", "JPM"], 3, FakeEdgar(), FakeEmbedder(), db)
+    return db

@@ -9,3 +9,14 @@ def test_migrate_creates_schema_and_is_idempotent(raw_test_conn):
     assert {"companies", "filings", "facts", "chunks", "query_log",
             "answer_cache", "schema_migrations"} <= tables
     assert migrate(raw_test_conn) == []
+
+
+def test_migrate_commits_so_other_connections_see_schema(raw_test_conn):
+    from tests.conftest import TEST_DB
+    from filings.db.connection import connect
+
+    migrate(raw_test_conn)
+    raw_test_conn.close()
+    other = connect(TEST_DB)  # registering the vector type needs the committed extension
+    assert other.execute("select count(*) from schema_migrations").fetchone()[0] == 1
+    other.close()

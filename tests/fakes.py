@@ -1,0 +1,54 @@
+"""Test doubles: SEC served from fixtures, deterministic embeddings, chat model that records prompts."""
+import hashlib
+import json
+import random
+from pathlib import Path
+
+from filings.ingest.edgar_client import EdgarError
+
+FIX = Path(__file__).parent / "fixtures"
+COMPANIES = {"AAPL": ("0000320193", "Apple Inc."), "JPM": ("0000019617", "JPMorgan Chase & Co.")}
+
+
+def _as_jpm(text: str) -> str:
+    return text.replace("0000320193", "0000019617").replace("320193", "19617").replace("aapl", "jpm")
+
+
+class FakeEdgar:
+    def __init__(self, fail: dict[str, Exception] | None = None):
+        self.fail = fail or {}
+
+    def _load(self, name: str, cik: str) -> dict:
+        text = (FIX / name).read_text()
+        return json.loads(_as_jpm(text) if cik == COMPANIES["JPM"][0] else text)
+
+    def cik_for_ticker(self, ticker: str) -> tuple[str, str]:
+        key = ticker.strip().upper()
+        if key not in COMPANIES:
+            raise EdgarError(f"unknown ticker: {key}")
+        return COMPANIES[key]
+
+    def submissions(self, cik: str) -> dict:
+        for ticker, (c, _) in COMPANIES.items():
+            if c == cik and ticker in self.fail:
+                raise self.fail[ticker]
+        return self._load("submissions_sample.json", cik)
+
+    def company_facts(self, cik: str) -> dict:
+        return self._load("companyfacts_sample.json", cik)
+
+    def get_document(self, url: str) -> str:
+        return (FIX / "tenk_sample.html").read_text()
+
+
+class FakeEmbedder:
+    def __init__(self, dim: int = 1536):
+        self.dim, self.calls = dim, 0
+
+    def embed(self, texts: list[str]) -> list[list[float]]:
+        self.calls += 1
+        out = []
+        for t in texts:
+            rng = random.Random(hashlib.sha256(t.encode()).hexdigest())
+            out.append([rng.uniform(-1, 1) for _ in range(self.dim)])
+        return out

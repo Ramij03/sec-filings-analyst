@@ -11,6 +11,7 @@ def migrate(conn: psycopg.Connection) -> list[str]:
                  " (filename text primary key, applied_at timestamptz not null default now())")
     conn.commit()
     done = {r[0] for r in conn.execute("select filename from schema_migrations")}
+    conn.commit()  # close the implicit read transaction so each transaction() below really commits
     applied = []
     for path in sorted(MIGRATIONS_DIR.glob("*.sql")):
         if path.name in done:
