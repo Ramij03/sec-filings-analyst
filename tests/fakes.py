@@ -52,3 +52,15 @@ class FakeEmbedder:
             rng = random.Random(hashlib.sha256(t.encode()).hexdigest())
             out.append([rng.uniform(-1, 1) for _ in range(self.dim)])
         return out
+
+
+from langchain_core.language_models.fake_chat_models import FakeListChatModel  # noqa: E402
+
+
+class SpyChatModel(FakeListChatModel):
+    """FakeListChatModel that remembers the last prompt it was sent."""
+    last_prompt: str = ""
+
+    def _call(self, messages, stop=None, run_manager=None, **kwargs):
+        self.last_prompt = "\n".join(str(m.content) for m in messages)
+        return super()._call(messages, stop=stop, run_manager=run_manager, **kwargs)

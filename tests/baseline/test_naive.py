@@ -1,0 +1,23 @@
+from langchain_core.language_models.fake_chat_models import FakeListChatModel
+
+from filings.baseline.naive import baseline_answer
+from filings.db.queries import vector_search
+from tests.fakes import FakeEmbedder, SpyChatModel
+
+
+def test_baseline_returns_retrieved_and_cited_chunks(seeded_db):
+    a = baseline_answer("How did Apple's revenue change?", seeded_db,
+                        FakeListChatModel(responses=["Revenue rose [C1]. Margins held [C1][C9]."]), FakeEmbedder(), k=5)
+    assert len(a.retrieved_chunk_hashes) == 5
+    assert [c.id for c in a.citations] == ["C1"]  # duplicates collapsed, out-of-range C9 dropped
+    assert a.citations[0].ref == a.retrieved_chunk_hashes[0] and a.citations[0].kind == "chunk"
+    assert a.citations[0].filing_url.startswith("https://www.sec.gov/Archives/")
+    assert a.abstained is False and a.latency_ms >= 0
+
+
+def test_baseline_prompt_contains_retrieved_chunk_text(seeded_db):
+    spy = SpyChatModel(responses=["ok"])
+    baseline_answer("supply chain", seeded_db, spy, FakeEmbedder(), k=2)
+    hits = vector_search(seeded_db, FakeEmbedder().embed(["supply chain"])[0], k=2)
+    assert all(h.text[:50] in spy.last_prompt for h in hits)
+    assert "supply chain" in spy.last_prompt
