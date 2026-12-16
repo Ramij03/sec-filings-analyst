@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SEC Filings Analyst</title>
+  <meta name="description" content="Ask questions about 10-K filings. Exact numbers from XBRL, every claim cited and checked.">
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap">
+      <p class="eyebrow">10-K filings · XBRL facts · cited answers</p>
+      <h1>SEC Filings Analyst</h1>
+      <p class="lede">Ask about the annual reports of ten large US companies. Every number comes from the
+        company's reported XBRL data or a cited passage, and is checked before you see it.</p>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <form id="ask-form" class="ask" autocomplete="off">
+      <label for="question" class="visually-hidden">Your question</label>
+      <textarea id="question" name="question" rows="2" maxlength="500" required
+        placeholder="e.g. How did NVIDIA's gross margin change from fiscal 2024 to fiscal 2025?"></textarea>
+      <div class="ask-row">
+        <span id="count" class="muted small">0 / 500</span>
+        <button type="submit" id="ask-btn" class="primary">Ask</button>
+      </div>
+    </form>
+
+    <section class="examples" aria-labelledby="examples-label">
+      <h2 id="examples-label" class="label">Try one</h2>
+      <div id="examples" class="chips"></div>
+    </section>
+
+    <section id="status" class="status" aria-live="polite" hidden>
+      <ol id="progress" class="steps"></ol>
+    </section>
+
+    <p id="message" class="message" role="alert" hidden></p>
+
+    <article id="result" class="result" hidden>
+      <div class="result-head">
+        <span id="badge" class="badge"></span>
+        <span id="meta" class="muted small"></span>
+      </div>
+      <p id="answer" class="answer"></p>
+
+      <section id="figures-wrap" class="block" hidden>
+        <h2 class="label">Reported figures (XBRL)</h2>
+        <div class="table-scroll">
+          <table id="figures">
+            <thead><tr><th scope="col">Ref</th><th scope="col">Company</th><th scope="col">Metric</th>
+              <th scope="col">Fiscal year</th><th scope="col" class="num">Value</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="citations-wrap" class="block" hidden>
+        <h2 class="label">Sources</h2>
+        <ol id="citations" class="citations"></ol>
+      </section>
+
+      <details id="reasoning" class="block reasoning">
+        <summary>Show reasoning</summary>
+        <dl id="reasoning-body"></dl>
+      </details>
+
+      <div id="feedback" class="feedback">
+        <span class="muted small">Was this useful?</span>
+        <button type="button" data-rating="up" aria-label="Yes, this was useful">👍</button>
+        <button type="button" data-rating="down" aria-label="No, this was not useful">👎</button>
+        <span id="feedback-done" class="muted small" hidden>Thanks for the feedback.</span>
+      </div>
+    </article>
+  </main>
+
+  <footer class="wrap foot muted small">
+    <p>Covers <span id="coverage">…</span>. Data from SEC EDGAR. Not investment advice.</p>
+  </footer>
+</body>
+</html>

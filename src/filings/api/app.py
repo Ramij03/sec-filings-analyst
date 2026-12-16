@@ -8,16 +8,21 @@ import os
 import time
 import uuid
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Iterator, Literal
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from filings.api.service import AskService, Refused
 
 log = logging.getLogger(__name__)
 access_log = logging.getLogger("filings.api.access")
+STATIC = Path(__file__).parent / "static"
+CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; "
+       "base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 
 
 class AskIn(BaseModel):
@@ -87,10 +92,20 @@ def create_app(service: AskService | None = None) -> FastAPI:
         request.state.request_id = rid
         response = await call_next(request)
         response.headers["X-Request-ID"] = rid
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        if not request.url.path.startswith(("/docs", "/redoc")):  # Swagger UI loads its assets from a CDN
+            response.headers["Content-Security-Policy"] = CSP
         access_log.info("request", extra={"request_id": rid, "method": request.method, "path": request.url.path,
                                           "status": response.status_code,
                                           "ms": int((time.monotonic() - started) * 1000)})
         return response
+
+    app.mount("/static", StaticFiles(directory=STATIC), name="static")
+
+    @app.get("/", include_in_schema=False)
+    def page():
+        return FileResponse(STATIC / "index.html")
 
     @app.get("/health")
     def health(request: Request):
