@@ -100,7 +100,7 @@ class FakeST:
         return self.dim
 
     def encode(self, texts, batch_size=16, normalize_embeddings=True):
-        import numpy as np
+        np = pytest.importorskip("numpy")  # comes with the local extra; CI runs without it
         return np.array([[1.0, 2.0, 2.0, 0.0][:self.dim] + [0.5] * (self.dim - 4) for _ in texts])
 
 

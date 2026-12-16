@@ -1,0 +1,12 @@
+.env
+.git
+.venv
+.pytest_cache
+.superpowers
+__pycache__
+*.pyc
+docs
+evals
+spike
+tests
+docker

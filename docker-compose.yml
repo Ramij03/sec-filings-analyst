@@ -9,5 +9,27 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./docker/init-test-db.sql:/docker-entrypoint-initdb.d/init-test-db.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U filings"]
+      interval: 5s
+      retries: 10
+
+  # The full app: `docker compose --profile app up -d --build` (plain `docker compose up -d` starts only the db).
+  api:
+    profiles: ["app"]
+    build:
+      context: .
+      args:
+        EXTRAS: local   # local Hugging Face models, as in dev; production builds without it
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://filings:filings@db:5432/filings
+    ports: ["8000:8000"]
+    volumes:
+      - ${HOME}/.cache/huggingface:/home/app/.cache/huggingface   # reuse models already downloaded on the host
+    depends_on:
+      db:
+        condition: service_healthy
+
 volumes:
   pgdata:

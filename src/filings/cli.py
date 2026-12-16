@@ -2,6 +2,7 @@ import argparse
 import json
 import logging
 import sys
+import uuid
 from dataclasses import asdict
 
 from filings.config import load_settings
@@ -50,3 +51,33 @@ def format_answer(a) -> str:
         lines += ["Found in the filings:"] + [f"  [{f['id']}] {f['snippet']}" for f in a.metrics_table]
     lines.append(f"\nverified: {a.verified} | plan: {json.dumps(a.plan)} | models: {', '.join(a.models)} | {a.latency_ms} ms")
     return "\n".join(lines)
+
+
+def warm_cache(service, questions: list[str]) -> dict:
+    """Ask each question once so verified answers land in the cache (they keep working when the budget runs out)."""
+    from filings.api.service import Refused
+
+    counts = {"cached_now": 0, "already_cached": 0, "not_cacheable": 0, "failed": 0}
+    for i, q in enumerate(questions):
+        started = service.start(q, str(uuid.uuid4()), f"warm-cache-{i}")
+        last = {} if isinstance(started, Refused) else ([{}] + list(started.events))[-1]
+        if last.get("type") != "answer":
+            counts["failed"] += 1
+        elif last["cached"]:
+            counts["already_cached"] += 1
+        elif last["answer"]["verified"] is True and not last["answer"]["abstained"]:
+            counts["cached_now"] += 1
+        else:
+            counts["not_cacheable"] += 1  # declines and unverified answers are never cached
+    return counts
+
+
+def warm_cache_main() -> None:
+    from filings.api.app import build_service
+
+    logging.basicConfig(level=logging.WARNING)
+    service, pool = build_service()
+    try:
+        print(json.dumps(warm_cache(service, service.examples), indent=2))
+    finally:
+        pool.close()

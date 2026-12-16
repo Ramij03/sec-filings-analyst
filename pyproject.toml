@@ -27,6 +27,7 @@ dependencies = [
 [project.scripts]
 ingest = "filings.cli:ingest_main"
 ask = "filings.cli:ask_main"
+warm-cache = "filings.cli:warm_cache_main"
 
 [project.optional-dependencies]
 local = [

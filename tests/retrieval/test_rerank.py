@@ -8,7 +8,8 @@ BASE = Settings("db", "", "", "m", "e", 1536, 0.0, 0.0)
 
 class FakeCrossEncoder:
     def predict(self, pairs, batch_size=16):
-        import numpy as np
+        import pytest
+        np = pytest.importorskip("numpy")  # comes with the local extra; CI runs without it
         return np.array([float(len(text)) for _, text in pairs])
 
 

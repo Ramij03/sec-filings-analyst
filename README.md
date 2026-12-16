@@ -4,7 +4,8 @@ Ask questions about public companies and get answers from their SEC 10-K filings
 Numbers come from the SEC's XBRL data through SQL, never from the language model. Explanations come from the filing text
 through retrieval. Every change is measured against a golden question set.
 
-> Status: Plan 1 (data, naive baseline, evals). The LangGraph system (plan → fetch → answer → verify) is Plan 2.
+> Status: data + baseline (Plan 1), the LangGraph system plan → fetch → answer → verify (Plan 2), and the API, guards and
+> web page (Plans 3–4) are built. Full eval numbers for Plan 2 are pending (free-tier quota).
 > Design: [`docs/superpowers/specs/2026-12-16-sec-filings-analyst-design.md`](docs/superpowers/specs/2026-12-16-sec-filings-analyst-design.md)
 
 ## Local setup
@@ -19,10 +20,41 @@ uv run pytest                 # unit + DB tests, no network, no paid APIs
 ## Ingest
 
 ```bash
-uv run ingest --tickers AAPL MSFT NVDA AMZN GOOGL META TSLA JPM WMT XOM --years 3
+uv run ingest --tickers AAPL MSFT NVDA AMZN GOOGL META TSLA JPM WMT CVX --years 3
 ```
 
 Re-running is safe: facts are upserted and chunks are keyed by content hash, so nothing is duplicated or re-embedded.
+
+## Ask
+
+```bash
+uv run ask "What was Apple's revenue in fiscal 2025?"     # command line
+uv run uvicorn filings.api.app:create_app --factory       # API + web page on http://localhost:8000
+docker compose --profile app up -d --build                # the same, in a container next to the database
+```
+
+The page streams each step (plan, figures, search, draft, check) and shows the answer only after it is verified,
+with clickable sources, the XBRL figures and a "show reasoning" panel.
+
+| Endpoint | What it does |
+|---|---|
+| `POST /ask` `{"question": ...}` | Server-sent events: one `node` event per finished step, then `answer` (or `error`) |
+| `POST /feedback` `{"request_id", "rating": "up"\|"down", "comment"}` | Stores feedback on that answer |
+| `GET /companies` | Covered companies, fiscal years, example questions |
+| `GET /health` | 200 when the database is up and has chunks for the configured embedding model |
+
+Built for a public demo that cannot run up a bill:
+- **Guards before any model call:** per-IP rate limit (429), a daily spend cap that reserves each request's worst-case
+  cost up front so a burst cannot overshoot it (503 with example questions), a concurrency limit (503), a request
+  deadline, a question-length cap and an output-token cap.
+- **Answer cache** in Postgres, keyed by the normalized question plus the model and pipeline settings, with a TTL.
+  Only verified answers are cached. `uv run warm-cache` pre-answers the example questions.
+- **Observability:** JSON logs with a request id on every response, one `query_log` row per question (plan, answer,
+  tokens, cost, per-node timings, feedback), LangSmith tracing when `LANGSMITH_TRACING=true`.
+- **Fails fast:** serving uses the model fallback chain without the eval runner's quota waits; a reranker outage
+  falls back to hybrid-search order.
+
+Deploying: [`docs/deploy.md`](docs/deploy.md).
 
 ## Evaluate
 
