@@ -112,24 +112,33 @@ def main() -> None:
     from filings.config import load_settings
     from filings.db.connection import connect
     from filings.ingest.embed import make_embedder
-    from filings.llm import chat_model
+    from filings.graph.graph import make_system
+    from filings.graph.state import GraphConfig
     from filings.judge import judge_faithfulness
+    from filings.llm import chat_model, judge_model
 
     p = argparse.ArgumentParser()
-    p.add_argument("--system", choices=["baseline"], default="baseline")
+    p.add_argument("--system", choices=["baseline", "graph"], default="baseline")
+    p.add_argument("--no-verify", action="store_true", help="graph only: skip verify (ablation)")
     p.add_argument("--subset", choices=["smoke", "all"], default="smoke")
     p.add_argument("--no-judge", action="store_true")
     p.add_argument("--resume", action="store_true", help="continue a run stopped by a daily quota")
     args = p.parse_args()
 
     settings = load_settings()
-    conn, llm, emb = connect(settings.database_url), chat_model(settings), make_embedder(settings)
     items = load_golden()
     if args.subset == "smoke":  # first 5 of each kind: cheap check before a full run
         items = [i for kind in ("numeric", "narrative", "compare", "abstain")
                  for i in [x for x in items if x.kind == kind][:5]]
-    judge = None if args.no_judge else (lambda text, cited: judge_faithfulness(text, cited, llm))
-    summary = run_eval(lambda q: baseline_answer(q, conn, llm, emb), items, args.system, judge=judge,
+    judge_llm = None if args.no_judge else judge_model(settings)
+    judge = None if judge_llm is None else (lambda text, cited: judge_faithfulness(text, cited, judge_llm))
+    if args.system == "graph":
+        system, name = make_system(settings, GraphConfig(verify=not args.no_verify)), \
+            "graph-no-verify" if args.no_verify else "graph"
+    else:
+        conn, llm, emb = connect(settings.database_url), chat_model(settings), make_embedder(settings)
+        system, name = (lambda q: baseline_answer(q, conn, llm, emb)), "baseline"
+    summary = run_eval(system, items, name, judge=judge,
                        prices=(settings.price_input_per_mtok, settings.price_output_per_mtok), resume=args.resume)
     print(json.dumps(summary, indent=2))
 
