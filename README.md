@@ -4,8 +4,8 @@ Ask questions about public companies and get answers from their SEC 10-K filings
 Numbers come from the SEC's XBRL data through SQL, never from the language model. Explanations come from the filing text
 through retrieval. Every change is measured against a golden question set.
 
-> Status: data + baseline (Plan 1), the LangGraph system plan → fetch → answer → verify (Plan 2), and the API, guards and
-> web page (Plans 3–4) are built. Full eval numbers for Plan 2 are pending (free-tier quota).
+> Status: data + baseline (Plan 1), the LangGraph system plan → fetch → answer → verify (Plan 2), and the API, guards,
+> web page and container (Plans 3–4) are built and evaluated. Not yet hosted: production runs on paid model keys.
 > Design: [`docs/superpowers/specs/2026-12-16-sec-filings-analyst-design.md`](docs/superpowers/specs/2026-12-16-sec-filings-analyst-design.md)
 
 ## Local setup
@@ -63,30 +63,56 @@ Deploying: [`docs/deploy.md`](docs/deploy.md).
 ## Evaluate
 
 ```bash
-uv run python -m evals.run_eval --system baseline --subset smoke   # 5 questions per kind
-uv run python -m evals.run_eval --system baseline --subset all     # full golden set
+uv run python -m evals.run_eval --system graph --subset smoke              # 5 questions per kind
+uv run python -m evals.run_eval --system graph --subset all                # full golden set (150)
+uv run python -m evals.run_eval --system baseline --subset all             # naive RAG, same questions and scoring
+uv run python -m evals.run_eval --system graph --no-verify --subset all    # what the verify step adds
+uv run python -m evals.retrieval_ablation --plans evals/reports/<graph run>.json   # retrieval only, no LLM calls
 ```
 
+Every run calls the configured models for real and resumes after a provider's daily quota with `--resume`.
 Reports land in `evals/reports/` as JSON and Markdown.
+
+The golden set (`evals/golden/`, 150 questions over 10 companies × 3 fiscal years):
+
+| Kind | Count | Ground truth |
+|---|---|---|
+| numeric | 60 | exact XBRL values from the SEC (single figures and year-over-year changes) |
+| compare | 30 | exact XBRL values for two companies, or one company across years |
+| narrative | 40 | one real filing passage per question (question written by an LLM from that passage, paraphrased) |
+| abstain | 20 | hand-written: uncovered companies, years out of range, forecasts, prices, advice, personal data, nonsense |
 
 ## Results
 
-| System | Numeric acc. | Recall@5 | MRR | Abstain recall | False abstain | Faithfulness | p50 latency | Cost / question |
-|---|---|---|---|---|---|---|---|---|
-| Naive RAG baseline | 27.8% (numeric 36.7%, compare 10.0%) | 0.33 | 0.26 | 0.90 | 30.8% | 0.77 | 2.1 s | $0.00* |
+| System | Numeric acc. | Recall@5 | MRR | Abstain recall | False abstain | Faithfulness | p50 / p95 latency |
+|---|---|---|---|---|---|---|---|
+| Naive RAG baseline | 28.9% (numeric 38.3%, compare 10.0%) | 0.33 | 0.26 | 0.90 | 37.7% | 0.91 | 1.4 s / 5.9 s |
+| **Query graph** | **96.7%** (numeric 98.3%, compare 93.3%) | **0.78** | **0.66** | **1.00** | **0.0%** | **0.95** | 4.4 s / 14.8 s |
 
-150 golden questions (60 numeric, 30 compare, 40 narrative, 20 abstain) over 10 companies × 3 fiscal years.
-Run 2026-12-16: chat = Gemini flash-lite fallback chain (served model per answer not recorded; the faithfulness judge
-runs on the same chain), embeddings `Alibaba-NLP/gte-modernbert-base` (local),
-top-5 vector search. Report: [`evals/reports/20261216T161923Z-baseline.md`](evals/reports/20261216T161923Z-baseline.md).
-\* free tiers; set `PRICE_*_PER_MTOK` for paid models.
+Run 2026-12-17, 150 questions, 0 errors. Chat: Gemini flash-lite fallback chain (`gemini-3.5-flash-lite` first,
+`gemini-3.1-flash-lite` when rate-limited); judge chain starts on a different model so it does not grade its own
+answers. Embeddings `Alibaba-NLP/gte-modernbert-base` and reranker `gte-reranker-modernbert-base`, both local.
+Free tiers, so cost is $0; with paid models set `PRICE_*_PER_MTOK` and the reports show cost per question.
+Reports: [graph](evals/reports/20261217T105645Z-graph.md), [baseline](evals/reports/20261217T110602Z-baseline.md).
 
-What it gets wrong: a figure from a nearby line (a cash *component* instead of total cash), the second company
-in a comparison missing from the top 5 passages, and refusing when the answer was retrievable (31% false abstain).
-These are the targets for the query graph (exact facts lookup, year/company filters, verification).
+- **Numbers:** the graph reads figures from XBRL facts through SQL and computes changes and margins in code, so the
+  model only writes the sentence. The 3 misses are correct answers in substance: each gave the right change and
+  percentage (e.g. Alphabet cost of revenue +$29.2B, +21.9%) but not both start and end values, which the scorer requires.
+- **Refusals:** every out-of-scope question is declined at the plan step, before any retrieval, and no answerable
+  question was refused (the baseline refused 38% of them).
+- **Verification:** every answer passed the number and citation checks; an answer that fails twice is replaced by a refusal.
 
-Narrative retrieval, measured without the LLM (40 questions, one gold passage each):
-13 exact hits, 27 misses, 0 misses explained by the same paragraph in another year's filing.
-Top-5 passages are always from the right company but only 60% from the right fiscal year, and even with company + year
-filters the gold passage is found 15/40 times: ranking *within* a filing is the weak point (→ hybrid search + reranking).
-Neighbouring passages often answer too, so single-label recall is a lower bound.
+Retrieval, narrative questions only, each step added on top of the previous one
+([report](evals/reports/20261217T110759Z-retrieval-ablation.md)):
+
+| Config | Recall@5 | MRR |
+|---|---|---|
+| vector, no filters | 0.33 | 0.29 |
+| + company/year filters | 0.40 | 0.32 |
+| + section hint | 0.40 | 0.35 |
+| + hybrid (full-text + RRF) | 0.65 | 0.41 |
+| + cross-encoder rerank | 0.80 | 0.68 |
+
+Caveats: narrative questions are synthetic, so they can echo the passage's wording, and neighbouring passages
+often answer too, so single-label recall is a lower bound. The no-verify run (what verification adds on its own)
+is not in this table yet.
