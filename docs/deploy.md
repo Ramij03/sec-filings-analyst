@@ -38,6 +38,7 @@ One container (API + web page) and one managed Postgres with pgvector. No queue,
 4. **Run it** with port 8000, health check path `/health`, one instance, and the env from `.env.example`
    (secrets in the host's secret store, never in the image). Set `FORWARDED_ALLOW_IPS` to the host proxy's address
    range; otherwise every client shares one IP (or can spoof one) and the per-IP limit is meaningless.
+   Never set it to `*`: any client could then send a fake `X-Forwarded-For` and get a fresh rate limit per request.
    The app runs its migrations at startup.
 5. **Warm the cache** so the example questions keep working when the daily budget runs out:
    ```bash

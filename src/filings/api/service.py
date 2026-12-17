@@ -35,6 +35,7 @@ RATE_LIMITED = "Too many questions from your address. Please wait a minute and t
 BUDGET_REACHED = ("Today's demo budget is used up. Cached example questions still work; "
                   "new questions reopen tomorrow (UTC).")
 BUSY = "The analyst is busy with other questions. Please try again in a few seconds."
+HEARTBEAT_S = 15.0  # an SSE comment this often keeps proxies with ~60 s idle cut-offs from dropping a slow step
 TIMED_OUT = "That question took too long to answer. Please try again or ask something narrower."
 FAILED = "Something went wrong while answering. Please try again."
 
@@ -155,9 +156,13 @@ class AskService:
         deadline = time.monotonic() + self.s.request_timeout_s
         try:
             while True:
+                left = deadline - time.monotonic()
                 try:
-                    ev = out.get(timeout=max(0.0, deadline - time.monotonic()))
+                    ev = out.get(timeout=max(0.0, min(left, HEARTBEAT_S)))
                 except queue.Empty:
+                    if left > HEARTBEAT_S:
+                        yield {"type": "ping"}
+                        continue
                     yield {"type": "error", "detail": TIMED_OUT}
                     return
                 if ev is None:

@@ -69,6 +69,9 @@ def build_service():
 
 def _sse(events: Iterator[dict]) -> Iterator[str]:
     for e in events:
+        if e["type"] == "ping":
+            yield ": ping\n\n"  # SSE comment: clients skip it
+            continue
         yield f"event: {e['type']}\ndata: {json.dumps(e, default=str)}\n\n"
 
 

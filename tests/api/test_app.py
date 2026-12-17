@@ -117,6 +117,18 @@ def test_slow_answer_times_out(seeded_db, pool):
     assert seeded_db.execute("select error, cost_usd::float from query_log").fetchall() == [("timeout", 0.0)]
 
 
+def test_slow_step_sends_keepalive_comments_and_still_answers(seeded_db, pool, monkeypatch):
+    import filings.api.service as service
+    monkeypatch.setattr(service, "HEARTBEAT_S", 0.05)  # proxies cut streams that stay silent too long
+    slow = RunnableLambda(lambda m: time.sleep(0.3) or {"raw": AIMessage(""), "parsed": metric_plan(),
+                                                         "parsing_error": None})
+    svc, _ = make_service(seeded_db, pool, planner=slow)
+    r = client_for(svc).post("/ask", json={"question": "q"})
+    assert ": ping" in r.text.splitlines()
+    assert events(r)[-1]["type"] == "answer"
+    wait_idle(svc)
+
+
 def test_sql_error_does_not_break_the_next_request(seeded_db, pool, monkeypatch):
     import filings.graph.graph as g
     real, calls = g.fetch_metrics, []
