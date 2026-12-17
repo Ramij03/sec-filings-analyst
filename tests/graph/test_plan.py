@@ -26,7 +26,14 @@ def test_planner_prompt_lists_companies_years_and_metrics():
 def test_tickers_normalized_and_unknown_company_abstains():
     assert validate_plan(plan(tickers=["aapl "]), CATALOG).tickers == ["AAPL"]
     out = validate_plan(plan(tickers=["COST"]), CATALOG)
-    assert out.abstain_reason.startswith("I only cover these companies:") and "Apple Inc. (AAPL)" in out.abstain_reason
+    assert out.abstain_reason.startswith("I don't have 10-K filings for COST. I cover:") and "Apple Inc. (AAPL)" in out.abstain_reason
+
+
+def test_unknown_company_wins_over_out_of_scope():
+    # the planner sometimes tags an uncovered company (e.g. a new listing) out_of_scope; the user must hear "not covered"
+    out = validate_plan(plan(tickers=["ANTHROPIC"], intent="out_of_scope"), CATALOG)
+    assert out.abstain_reason.startswith("I don't have 10-K filings for ANTHROPIC.")
+    assert validate_plan(plan(tickers=[], intent="out_of_scope"), CATALOG).abstain_reason == OUT_OF_SCOPE
 
 
 def test_no_company_abstains_with_list():

@@ -14,7 +14,7 @@ Metric = Literal[tuple([*METRICS, *DERIVED])]
 
 OUT_OF_SCOPE = ("I answer questions about what companies reported in their 10-K filings. "
                 "I can't give forecasts, investment advice or stock prices.")
-UNKNOWN_COMPANY = "I only cover these companies: {names}."
+UNKNOWN_COMPANY = "I don't have 10-K filings for {missing}. I cover: {names}."
 NO_COMPANY = "Which company do you mean? I cover: {names}."
 YEAR_RANGE = "{ticker} filings available: FY{first}–FY{last}."
 UNPARSEABLE = "I couldn't work out what to look up for that question."

@@ -43,12 +43,13 @@ def validate_plan(plan: QueryPlan, catalog: dict[str, CompanyInfo]) -> QueryPlan
     def abstain(reason: str) -> QueryPlan:
         return p.model_copy(update={"abstain_reason": reason})
 
+    missing = [t for t in p.tickers if t not in catalog]
+    if missing:  # before out_of_scope: the planner may tag an uncovered company out_of_scope
+        return abstain(UNKNOWN_COMPANY.format(missing=", ".join(missing), names=names))
     if p.intent == "out_of_scope":
         return abstain(OUT_OF_SCOPE)
     if not p.tickers:
         return abstain(NO_COMPANY.format(names=names))
-    if any(t not in catalog for t in p.tickers):
-        return abstain(UNKNOWN_COMPANY.format(names=names))
     years = sorted(set(p.fiscal_years))
     if not years:  # latest year every requested company has
         common = set.intersection(*(set(catalog[t].years) for t in p.tickers))
