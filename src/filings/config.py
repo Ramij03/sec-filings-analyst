@@ -15,7 +15,7 @@ class Settings:
     price_input_per_mtok: float
     price_output_per_mtok: float
     judge_model: str = ""  # empty: use chat_model
-    rerank_model: str = "Alibaba-NLP/gte-reranker-modernbert-base"  # "none" disables reranking
+    rerank_model: str = "none"  # "none" disables reranking
     verify_judge: bool = True
     # serving (API) guards
     daily_spend_cap_usd: float = 5.0
@@ -33,19 +33,20 @@ class Settings:
 def load_settings() -> Settings:
     load_dotenv()
     env = os.environ
-    if not env.get("DATABASE_URL"):
-        raise RuntimeError("DATABASE_URL is not set (see .env.example)")
+    for name in ("DATABASE_URL", "CHAT_MODEL", "EMBEDDING_MODEL", "RERANK_MODEL"):  # no model is hard-coded
+        if not env.get(name):
+            raise RuntimeError(f"{name} is not set (see .env.example)")
     return Settings(
         database_url=env["DATABASE_URL"],
         test_database_url=env.get("TEST_DATABASE_URL", ""),
         sec_user_agent=env.get("SEC_USER_AGENT", ""),
-        chat_model=env.get("CHAT_MODEL", "gpt-6-luna"),
-        embedding_model=env.get("EMBEDDING_MODEL", "text-embedding-3-small"),
+        chat_model=env["CHAT_MODEL"],
+        embedding_model=env["EMBEDDING_MODEL"],
         embedding_dim=int(env.get("EMBEDDING_DIM", "1536")),
         price_input_per_mtok=float(env.get("PRICE_INPUT_PER_MTOK", "0")),
         price_output_per_mtok=float(env.get("PRICE_OUTPUT_PER_MTOK", "0")),
-        judge_model=env.get("JUDGE_MODEL") or env.get("CHAT_MODEL", "gpt-6-luna"),
-        rerank_model=env.get("RERANK_MODEL", "Alibaba-NLP/gte-reranker-modernbert-base"),
+        judge_model=env.get("JUDGE_MODEL") or env["CHAT_MODEL"],
+        rerank_model=env["RERANK_MODEL"],
         verify_judge=env.get("VERIFY_JUDGE", "true").strip().lower() not in ("false", "0", "no", "off"),
         daily_spend_cap_usd=float(env.get("DAILY_SPEND_CAP_USD", "5")),
         max_cost_per_request_usd=float(env.get("MAX_COST_PER_REQUEST_USD", "0.05")),

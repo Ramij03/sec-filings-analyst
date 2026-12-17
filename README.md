@@ -17,6 +17,10 @@ cp .env.example .env          # set SEC_USER_AGENT ("<app name> <contact email>"
 uv run pytest                 # unit + DB tests, no network, no paid APIs
 ```
 
+The app and the evals use real providers only (Gemini now; OpenAI, Anthropic and Cohere by setting their keys and model
+names in `.env`). The unit tests swap in stand-in models (`tests/fakes.py`) so they run offline and free, in CI too;
+real-model behaviour is measured by the evals below.
+
 ## Ingest
 
 ```bash

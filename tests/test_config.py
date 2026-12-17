@@ -1,13 +1,18 @@
 from filings import config
+import pytest
+
 from filings.answer import Answer
+
+REQUIRED = {"CHAT_MODEL": "gemini-x", "EMBEDDING_MODEL": "emb-x", "RERANK_MODEL": "rr-x"}
 
 
 def _load(monkeypatch, **env):
     monkeypatch.setattr(config, "load_dotenv", lambda *a, **k: None)  # the real .env must not leak in
-    for k in ("JUDGE_MODEL", "RERANK_MODEL", "VERIFY_JUDGE", "CHAT_MODEL", "DAILY_SPEND_CAP_USD",
+    for k in ("JUDGE_MODEL", "RERANK_MODEL", "VERIFY_JUDGE", "CHAT_MODEL", "EMBEDDING_MODEL", "DAILY_SPEND_CAP_USD",
               "RATE_LIMIT_PER_MINUTE", "MAX_CONCURRENT"):
         monkeypatch.delenv(k, raising=False)
-    monkeypatch.setenv("DATABASE_URL", "postgresql://x")
+    for k, v in {"DATABASE_URL": "postgresql://x", **REQUIRED}.items():
+        monkeypatch.setenv(k, v)
     for k, v in env.items():
         monkeypatch.setenv(k, v)
     return config.load_settings()
@@ -18,9 +23,21 @@ def test_judge_model_defaults_to_chat_model(monkeypatch):
     assert s.judge_model == "m1,m2"
 
 
+@pytest.mark.parametrize("missing", sorted(REQUIRED))
+def test_model_names_must_come_from_env(monkeypatch, missing):
+    # no model is hard-coded: a missing name fails at startup instead of silently using some default model
+    monkeypatch.setattr(config, "load_dotenv", lambda *a, **k: None)
+    monkeypatch.setenv("DATABASE_URL", "postgresql://x")
+    for k, v in REQUIRED.items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.delenv(missing)
+    with pytest.raises(RuntimeError, match=missing):
+        config.load_settings()
+
+
 def test_rerank_and_verify_judge_defaults_and_overrides(monkeypatch):
     s = _load(monkeypatch)
-    assert s.rerank_model == "Alibaba-NLP/gte-reranker-modernbert-base" and s.verify_judge is True
+    assert s.rerank_model == "rr-x" and s.verify_judge is True
     s = _load(monkeypatch, RERANK_MODEL="none", VERIFY_JUDGE="false")
     assert s.rerank_model == "none" and s.verify_judge is False
 
