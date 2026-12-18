@@ -111,3 +111,11 @@ def test_changing_embedding_model_reembeds_and_search_uses_current_model(db):
     db.execute("update chunks set embedding_model = 'old' where ctid in (select ctid from chunks limit 3)")
     hits = vector_search(db, v2.embed(["supply chain"])[0], k=before, embedding_model=v2.name)
     assert len(hits) == before - 3
+
+
+def test_reingest_removes_facts_stored_under_a_wrong_year(db):
+    ingest(["AAPL"], 3, FakeEdgar(), FakeEmbedder(), db)
+    before = db.execute("select count(*) from facts").fetchone()[0]
+    db.execute("update facts set fiscal_year = 1999 where fiscal_year = 2024")  # as if the year had been mislabelled
+    ingest(["AAPL"], 3, FakeEdgar(), FakeEmbedder(), db)
+    assert db.execute("select count(*), count(*) filter (where fiscal_year = 1999) from facts").fetchone() == (before, 0)

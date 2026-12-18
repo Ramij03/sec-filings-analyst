@@ -1,3 +1,6 @@
+import json
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -48,3 +51,28 @@ def test_untrusted_text_is_never_parsed_as_html():
 def test_page_and_assets_revalidate_so_deploys_take_effect(client):
     assert client.get("/").headers["cache-control"] == "no-cache"
     assert client.get("/static/app.js").headers["cache-control"] == "no-cache"
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs Node to run the page script")
+def test_question_builder_and_chart_logic():
+    script = (STATIC / "app.js").read_text() + """
+    const fact = (metric, value) => ({ metric, value, unit: "USD" });
+    console.log(JSON.stringify({
+      years: sharedYears([{ years: [2024, 2025, 2026] }, { years: [2023, 2024, 2025] }]),
+      none: sharedYears([{ years: [2023] }, { years: [2026] }]),
+      change: buildQuestion(["NVDA"], "revenue", 2024, 2025),
+      compare: buildQuestion(["AAPL", "MSFT", "NVDA"], "net income", 2025, 2025),
+      spans: barSpans([100, 50, -100]), zeros: barSpans([0, 0]),
+      charted: [...chartable([fact("revenue", "5"), fact("revenue_change", "1"), fact("revenue_change_pct", "2")]).keys()],
+      money: [compact("391035000000", "USD"), compact("-1500000", "USD"), compact("6.08", "USD/shares"), compact("72.72", "%")],
+    }));"""
+    run = subprocess.run(["node", "-e", "const document = { addEventListener() {} };" + script],
+                         capture_output=True, text=True, check=True)
+    out = json.loads(run.stdout)
+    assert out["years"] == [2024, 2025] and out["none"] == []
+    assert out["change"] == "How did NVDA revenue change from fiscal 2024 to fiscal 2025?"
+    assert out["compare"] == "Compare AAPL, MSFT and NVDA net income in fiscal 2025."
+    assert out["spans"] == [{"start": 50, "width": 50}, {"start": 50, "width": 25}, {"start": 0, "width": 50}]
+    assert out["zeros"] == [{"start": 0, "width": 0}] * 2
+    assert out["charted"] == ["revenue"]
+    assert out["money"] == ["$391.0B", "\u2212$1.5M", "$6.08", "72.72%"]

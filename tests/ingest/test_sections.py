@@ -66,3 +66,14 @@ def test_repeated_page_headers_merge_into_one_section():
     secs = {s.item: s for s in split_items(html)}
     assert all(f"Risk page {n}." in secs["1A"].text for n in (1, 2, 3))
     assert secs["1A"].title.startswith("RISK FACTORS")
+
+
+def test_filing_without_item_headings_keeps_its_text():
+    # GE and Morgan Stanley print no "Item 7" headings; Intel has only an index of Items on the last page
+    hidden = "<div style='display:none'><ix:header><ix:hidden>us-gaap:RevenuesMember</ix:hidden></ix:header></div>"
+    body = hidden + "<p>Our revenue grew because demand for chips rose.</p>" * 20
+    assert "us-gaap" not in split_items(body)[0].text  # XBRL metadata is not prose
+    assert [(s.item, "demand for chips" in s.text) for s in split_items(body)] == [("", True)]
+    with_index = split_items(body + "<p>Item 7. Management's Discussion</p><p>Pages 20-40</p>")
+    assert [s.item for s in with_index] == ["", "7"] and "demand for chips" in with_index[0].text
+    assert "" not in {s.item for s in split_items(HTML)}  # a normal filing's cover page is still skipped

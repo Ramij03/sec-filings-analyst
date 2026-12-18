@@ -1,7 +1,8 @@
-import pytest
 from dataclasses import replace
 
+import pytest
 from langchain_anthropic import ChatAnthropic
+from langchain_core.runnables import RunnableLambda
 from langchain_openai import ChatOpenAI
 
 from filings.config import Settings
@@ -118,11 +119,11 @@ def test_serving_models_are_capped_and_give_up_fast(monkeypatch):
     for k in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY"):
         monkeypatch.setenv(k, "test")
     s = replace(BASE, max_output_tokens=321, request_timeout_s=60)
-    gpt = chat_model(s, serving=True)
+    gpt = _model(s.chat_model, s, serving=True)
     assert (gpt.max_tokens, gpt.request_timeout, gpt.max_retries) == (321, 12, 0)
-    claude = chat_model(replace(s, chat_model="claude-sonnet-5-5"), serving=True)
+    claude = _model(replace(s, chat_model="claude-sonnet-5-5").chat_model, replace(s, chat_model="claude-sonnet-5-5"), serving=True)
     assert (claude.max_tokens, claude.default_request_timeout, claude.max_retries) == (321, 12, 0)
-    gemini = chat_model(replace(s, chat_model="gemini-3.5-flash-lite"), serving=True)
+    gemini = _model(replace(s, chat_model="gemini-3.5-flash-lite").chat_model, replace(s, chat_model="gemini-3.5-flash-lite"), serving=True)
     assert (gemini.max_output_tokens, gemini.timeout, gemini.max_retries) == (321, 12, 0)
 
 
@@ -130,3 +131,39 @@ def test_eval_chain_keeps_plan_2_settings(monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "test")
     llm = build_chain(replace(BASE, max_output_tokens=321))
     assert llm.max_tokens is None and llm.request_timeout == 60 and llm.max_retries == 3
+
+
+def test_serving_retries_an_overloaded_model_briefly_and_nothing_else():
+    from filings.llm import brisk
+
+    def failing(errors):
+        calls, waits = [], []
+
+        def call(inp):
+            calls.append(inp)
+            if errors:
+                raise RuntimeError(errors.pop(0))
+            return "ok"
+        return brisk(RunnableLambda(call), sleep=waits.append), calls, waits
+
+    busy = "503 UNAVAILABLE. This model is currently experiencing high demand"
+    llm, calls, waits = failing([busy, busy])
+    assert llm.invoke("q") == "ok" and len(calls) == 3 and sum(waits) <= 3
+    for errors, tries in (([busy] * 3, 3), (["read timeout"], 1), (["429 RESOURCE_EXHAUSTED"], 1)):
+        llm, calls, _ = failing(errors)
+        with pytest.raises(RuntimeError):
+            llm.invoke("q")
+        assert len(calls) == tries
+
+
+def test_serving_does_not_retry_once_the_failed_call_was_slow():
+    from filings.llm import brisk
+    calls, now = [], [0.0]
+
+    def slow(inp):
+        calls.append(inp)
+        now[0] += 11
+        raise RuntimeError("503 UNAVAILABLE")
+    with pytest.raises(RuntimeError):
+        brisk(RunnableLambda(slow), sleep=lambda s: None, clock=lambda: now[0]).invoke("q")
+    assert len(calls) == 1

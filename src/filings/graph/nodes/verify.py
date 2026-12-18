@@ -18,6 +18,8 @@ JUDGE_UNAVAILABLE = "claim check unavailable"
 SENTENCE = re.compile(r"(?<![A-Z]\.[A-Z]\.)(?<=[.!?;])\s+|\n+")  # "U.S. revenue" stays one sentence
 UP = re.compile(r"\b(?:increas\w*|rose|rise[sn]?|grew|grow(?:s|th)?|up|higher|gain\w*|improv\w*)\b", re.IGNORECASE)
 DOWN = re.compile(r"\b(?:decreas\w*|fell|fall(?:s|en)?|declin\w*|drop\w*|down|lower|shrank|reduc\w*)\b", re.IGNORECASE)
+LOSS = re.compile(r"\bloss(?:es)?\b", re.IGNORECASE)
+CAN_BE_A_LOSS = ("net_income", "operating_income", "eps_diluted", "net_margin", "operating_margin")
 
 
 def _is_change(f: CitedFact) -> bool:
@@ -26,8 +28,10 @@ def _is_change(f: CitedFact) -> bool:
 
 def _direction_issue(sentence: str, qs: list[Quantity], facts: list[CitedFact]) -> str | None:
     """A sentence with one direction word family must agree with the sign of the change facts its numbers match.
-    shortcut: the sign is read as good = up, so "net loss decreased $X" (a positive net_income change) is flagged;
-    map loss wording to the opposite sign when a covered company reports losses."""
+    shortcut: in a sentence about a loss, changes of profit metrics are not checked, because "the net loss decreased" is
+    a positive change; parse what the direction word applies to if wrong directions about losses show up in evals."""
+    if LOSS.search(sentence):
+        facts = [f for f in facts if not (_is_change(f) and f.metric.startswith(CAN_BE_A_LOSS))]
     up, down = bool(UP.search(sentence)), bool(DOWN.search(sentence))
     if up == down:  # no direction, or "revenue rose while costs fell": not checked
         return None

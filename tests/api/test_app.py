@@ -289,3 +289,14 @@ def test_cache_key_changes_with_pipeline_code(seeded_db, pool, monkeypatch):
     monkeypatch.setattr(service_mod, "pipeline_code_hash", lambda: "edited")
     b, _ = make_service(seeded_db, pool)
     assert a.cache_key("q") != b.cache_key("q")
+
+
+def test_companies_shows_newly_ingested_data_before_anyone_asks(seeded_db, pool):
+    svc, _ = make_service(seeded_db, pool)
+    c = client_for(svc)
+    seeded_db.execute("update filings set ingested_at = now() + interval '1 minute'")
+    seeded_db.execute("insert into companies values ('0000789019', 'MSFT', 'Microsoft', 6)")
+    seeded_db.execute("insert into filings select '0000789019-24-1', '0000789019', '10-K', 2024, period_end, filed_at,"
+                      " url from filings limit 1")
+    seeded_db.commit()
+    assert "MSFT" in {x["ticker"] for x in c.get("/companies").json()["companies"]}

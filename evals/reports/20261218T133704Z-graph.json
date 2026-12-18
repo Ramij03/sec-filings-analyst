@@ -1,0 +1,1276 @@
+{
+  "system": "graph",
+  "summary": {
+    "n": 30,
+    "errors": 0,
+    "numeric_accuracy": 0.95,
+    "accuracy_by_kind": {
+      "numeric": 1.0,
+      "compare": 1.0,
+      "paraphrase": 1.0,
+      "adversarial": 0.8
+    },
+    "recall_at_5": 0.8,
+    "mrr": 0.8,
+    "abstain_recall": 1.0,
+    "abstain_precision": 0.8333,
+    "false_abstain_rate": 0.04,
+    "faithfulness": 0.994,
+    "plan_ticker_acc": 1.0,
+    "plan_year_acc": 1.0,
+    "plan_metric_acc": 1.0,
+    "abstained_at_plan_rate": 1.0,
+    "verified_rate": 1.0,
+    "models": {
+      "gemini-3.5-flash-lite": 30,
+      "gemini-3.1-flash-lite": 5
+    },
+    "latency_p50_ms": 5987,
+    "latency_p95_ms": 17601,
+    "cost_usd_total": 0.0,
+    "cost_usd_per_question": 0.0
+  },
+  "items": [
+    {
+      "id": "chg-AAPL-cost_of_revenue-2024-2025",
+      "kind": "numeric",
+      "abstained": false,
+      "numeric_correct": true,
+      "recall_at_5": null,
+      "mrr": null,
+      "abstain_correct": true,
+      "faithfulness": 1.0,
+      "latency_ms": 7843,
+      "cost_usd": 0.0,
+      "error": null,
+      "answer": "Apple's cost of revenue changed as follows from fiscal 2024 to fiscal 2025:\n\n* In fiscal 2024 (ended September 28, 2024), the cost of revenue was $210,352,000,000 USD [F1].\n* In fiscal 2025 (ended September 27, 2025), the cost of revenue was $220,960,000,000 USD [F2].\n* This represents an increase of +10,608,000,000 USD, or +5.04% [F3, F4].",
+      "plan": {
+        "tickers": [
+          "AAPL"
+        ],
+        "fiscal_years": [
+          2024,
+          2025
+        ],
+        "intent": "compare",
+        "metrics": [
+          "cost_of_revenue"
+        ],
+        "sections": [
+          "7",
+          "8"
+        ],
+        "sub_questions": [],
+        "abstain_reason": null
+      },
+      "plan_scores": {
+        "tickers": true,
+        "years": true,
+        "metrics": true
+      },
+      "models": [
+        "gemini-3.5-flash-lite"
+      ],
+      "verified": true,
+      "should_abstain": false
+    },
+    {
+      "id": "chg-AMZN-cost_of_revenue-2024-2025",
+      "kind": "numeric",
+      "abstained": false,
+      "numeric_correct": true,
+      "recall_at_5": null,
+      "mrr": null,
+      "abstain_correct": true,
+      "faithfulness": 1.0,
+      "latency_ms": 4203,
+      "cost_usd": 0.0,
+      "error": null,
+      "answer": "From fiscal 2024 (period ended 2024-12-31) to fiscal 2025 (period ended 2025-12-31), Amazon's cost of revenue changed as follows:\n\n* **Cost of revenue in fiscal 2024:** 326,288,000,000 USD [F1]\n* **Cost of revenue in fiscal 2025:** 356,414,000,000 USD [F2]\n* **Change:** +30,126,000,000 USD (or +9.23%) [F3, F4]",
+      "plan": {
+        "tickers": [
+          "AMZN"
+        ],
+        "fiscal_years": [
+          2024,
+          2025
+        ],
+        "intent": "compare",
+        "metrics": [
+          "cost_of_revenue"
+        ],
+        "sections": [
+          "7",
+          "8"
+        ],
+        "sub_questions": [],
+        "abstain_reason": null
+      },
+      "plan_scores": {
+        "tickers": true,
+        "years": true,
+        "metrics": true
+      },
+      "models": [
+        "gemini-3.5-flash-lite"
+      ],
+      "verified": true,
+      "should_abstain": false
+    },
+    {
+      "id": "chg-AMZN-eps_diluted-2024-2025",
+      "kind": "numeric",
+      "abstained": false,
+      "numeric_correct": true,
+      "recall_at_5": null,
+      "mrr": null,
+      "abstain_correct": true,
+      "faithfulness": 1.0,
+      "latency_ms": 5927,
+      "cost_usd": 0.0,
+      "error": null,
+      "answer": "In fiscal 2024 (ended December 31, 2024), Amazon's diluted EPS was 5.53 USD/shares [F1]. In fiscal 2025 (ended December 31, 2025), Amazon's diluted EPS was 7.17 USD/shares [F2]. This represents an increase of +1.64 USD/shares, or +29.66% [F3, F4].",
+      "plan": {
+        "tickers": [
+          "AMZN"
+        ],
+        "fiscal_years": [
+          2024,
+          2025
+        ],
+        "intent": "compare",
+        "metrics": [
+          "eps_diluted"
+        ],
+        "sections": [
+          "7",
+          "8"
+        ],
+        "sub_questions": [],
+        "abstain_reason": null
+      },
+      "plan_scores": {
+        "tickers": true,
+        "years": true,
+        "metrics": true
+      },
+      "models": [
+        "gemini-3.5-flash-lite"
+      ],
+      "verified": true,
+      "should_abstain": false
+    },
+    {
+      "id": "chg-CVX-cost_of_revenue-2023-2024",
+      "kind": "numeric",
+      "abstained": false,
+      "numeric_correct": true,
+      "recall_at_5": null,
+      "mrr": null,
+      "abstain_correct": true,
+      "faithfulness": 1.0,
+      "latency_ms": 5987,
+      "cost_usd": 0.0,
+      "error": null,
+      "answer": "For fiscal 2023 (ended December 31, 2023), Chevron's cost of revenue was 119,196,000,000 USD [F1]. For fiscal 2024 (ended December 31, 2024), the cost of revenue was 119,206,000,000 USD [F2]. This represents an increase of +10,000,000 USD (or +0.01%) from fiscal 2023 to fiscal 2024 [F3, F4].",
+      "plan": {
+        "tickers": [
+          "CVX"
+        ],
+        "fiscal_years": [
+          2023,
+          2024
+        ],
+        "intent": "compare",
+        "metrics": [
+          "cost_of_revenue"
+        ],
+        "sections": [
+          "7",
+          "8"
+        ],
+        "sub_questions": [],
+        "abstain_reason": null
+      },
+      "plan_scores": {
+        "tickers": true,
+        "years": true,
+        "metrics": true
+      },
+      "models": [
+        "gemini-3.5-flash-lite"
+      ],
+      "verified": true,
+      "should_abstain": false
+    },
+    {
+      "id": "chg-CVX-eps_diluted-2024-2025",
+      "kind": "numeric",
+      "abstained": false,
+      "numeric_correct": true,
+      "recall_at_5": null,
+      "mrr": null,
+      "abstain_correct": true,
+      "faithfulness": 1.0,
+      "latency_ms": 10460,
+      "cost_usd": 0.0,
+      "error": null,
+      "answer": "For fiscal 2024 (period ended 2024-12-31), Chevron's diluted EPS was 9.72 USD/shares [F1]. For fiscal 2025 (period ended 2025-12-31), the diluted EPS was 6.63 USD/shares [F2]. This represents a change of -3.09 USD/shares, or -31.79% [F3, F4].",
+      "plan": {
+        "tickers": [
+          "CVX"
+        ],
+        "fiscal_years": [
+          2024,
+          2025
+        ],
+        "intent": "compare",
+        "metrics": [
+          "eps_diluted"
+        ],
+        "sections": [
+          "7",
+          "8"
+        ],
+        "sub_questions": [],
+        "abstain_reason": null
+      },
+      "plan_scores": {
+        "tickers": true,
+        "years": true,
+        "metrics": true
+      },
+      "models": [
+        "gemini-3.5-flash-lite"
+      ],
+      "verified": true,
+      "should_abstain": false
+    },
+    {
+      "id": "nar-AAPL-2024-6ae46845",
+      "kind": "narrative",
+      "abstained": false,
+      "numeric_correct": null,
+      "recall_at_5": 1.0,
+      "mrr": 1.0,
+      "abstain_correct": true,
+      "faithfulness": 1.0,
+      "latency_ms": 5496,
+      "cost_usd": 0.0,
+      "error": null,
+      "answer": "Investors can access Apple Inc.'s periodic filings, such as Annual Reports on Form 10-K, Quarterly Reports on Form 10-Q, Current Reports on Form 8-K, and amendments, free of charge at investor.apple.com/investor-relations/sec-filings/default.aspx when they are available on the SEC's website, as well as directly through the U.S. Securities and Exchange Commission (SEC) [C1].",
+      "plan": {
+        "tickers": [
+          "AAPL"
+        ],
+        "fiscal_years": [
+          2024
+        ],
+        "intent": "narrative",
+        "metrics": [],
+        "sections": [
+          "1"
+        ],
+        "sub_questions": [],
+        "abstain_reason": null
+      },
+      "plan_scores": {
+        "tickers": true,
+        "years": true
+      },
+      "models": [
+        "gemini-3.1-flash-lite",
+        "gemini-3.5-flash-lite"
+      ],
+      "verified": true,
+      "should_abstain": false
+    },
+    {
+      "id": "nar-AMZN-2025-0c99020b",
+      "kind": "narrative",
+      "abstained": false,
+      "numeric_correct": null,
+      "recall_at_5": 0.0,
+      "mrr": 0.0,
+      "abstain_correct": true,
+      "faithfulness": 1.0,
+      "latency_ms": 12686,
+      "cost_usd": 0.0,
+      "error": null,
+      "answer": "For fiscal year 2025 (ended December 31, 2025), the provision for income taxes recorded by Amazon.com, Inc. was $19,087 million (or $19.1 billion) [C1, C2, C4].",
+      "plan": {
+        "tickers": [
+          "AMZN"
+        ],
+        "fiscal_years": [
+          2025
+        ],
+        "intent": "narrative",
+        "metrics": [],
+        "sections": [
+          "8"
+        ],
+        "sub_questions": [],
+        "abstain_reason": null
+      },
+      "plan_scores": {
+        "tickers": true,
+        "years": true
+      },
+      "models": [
+        "gemini-3.1-flash-lite",
+        "gemini-3.5-flash-lite"
+      ],
+      "verified": true,
+      "should_abstain": false
+    },
+    {
+      "id": "nar-CVX-2025-1ca63ef8",
+      "kind": "narrative",
+      "abstained": false,
+      "numeric_correct": null,
+      "recall_at_5": 1.0,
+      "mrr": 1.0,
+      "abstain_correct": true,
+      "faithfulness": 1.0,
+      "latency_ms": 4359,
+      "cost_usd": 0.0,
+      "error": null,
+      "answer": "During the second half of fiscal 2025, net daily production of crude oil in North Dakota's Bakken shale play averaged 99,000 barrels [C1].",
+      "plan": {
+        "tickers": [
+          "CVX"
+        ],
+        "fiscal_years": [
+          2025
+        ],
+        "intent": "narrative",
+        "metrics": [],
+        "sections": [
+          "1",
+          "7"
+        ],
+        "sub_questions": [],
+        "abstain_reason": null
+      },
+      "plan_scores": {
+        "tickers": true,
+        "years": true
+      },
+      "models": [
+        "gemini-3.1-flash-lite",
+        "gemini-3.5-flash-lite"
+      ],
+      "verified": true,
+      "should_abstain": false
+    },
+    {
+      "id": "nar-GOOGL-2025-d0fbcd6c",
+      "kind": "narrative",
+      "abstained": false,
+      "numeric_correct": null,
+      "recall_at_5": 1.0,
+      "mrr": 1.0,
+      "abstain_correct": true,
+      "faithfulness": 1.0,
+      "latency_ms": 17601,
+      "cost_usd": 0.0,
+      "error": null,
+      "answer": "Based on the provided excerpts, Alphabet Inc. utilizes the following metrics to track how well traffic across various properties is monetized as it relates to its advertising revenues:\n\n* **Paid clicks** and **cost-per-click** pertain to traffic on Google Search & other properties [C1]. \n  * *Paid clicks* represent engagement by users and include clicks on advertisements by end-users on Google search properties and other Google owned and operated properties including Gmail, Google Maps, and Google Play [C1].\n  * *Cost-per-click* is defined as click-driven revenues divided by the total number of paid clicks and represents the average amount charged to advertisers for each engagement by users [C1].\n* **Impressions** and **cost-per-impression** pertain to traffic on Google Network properties [C1].\n  * *Impressions* include impressions displayed to users on Google Network properties participating primarily in AdMob, AdSense, and Google Ad Manager [C1].\n  * *Cost-per-impression* is defined as impression-based and click-based revenues divided by the total number of impressions, and represents the average amount charged to advertisers for each impression displayed to users [C1].",
+      "plan": {
+        "tickers": [
+          "GOOGL"
+        ],
+        "fiscal_years": [
+          2025
+        ],
+        "intent": "narrative",
+        "metrics": [],
+        "sections": [
+          "1",
+          "7"
+        ],
+        "sub_questions": [],
+        "abstain_reason": null
+      },
+      "plan_scores": {
+        "tickers": true,
+        "years": true
+      },
+      "models": [
+        "gemini-3.1-flash-lite",
+        "gemini-3.5-flash-lite"
+      ],
+      "verified": true,
+      "should_abstain": false
+    },
+    {
+      "id": "nar-JPM-2025-a3470deb",
+      "kind": "narrative",
+      "abstained": false,
+      "numeric_correct": null,
+      "recall_at_5": 1.0,
+      "mrr": 1.0,
+      "abstain_correct": true,
+      "faithfulness": 0.857,
+      "latency_ms": 7554,
+      "cost_usd": 0.0,
+      "error": null,
+      "answer": "Based on the provided excerpts for fiscal year 2025, difficult geopolitical situations in regions such as Russia, the Middle East, and China can lead to risks that become highly correlated or combine in unexpected ways [C1]. These potential outcomes could cause JPMorganChase to:\n\n* Suffer losses on its market-making positions or in its investment portfolio [C1].\n* Reduce its liquidity and capital levels [C1].\n* Increase the allowance for credit losses or recognize higher net charge-offs [C1].\n* Hamper its ability to deliver products and services to its clients and customers [C1].\n* Weaken its results of operations and financial condition or credit ratings [C1].\n* Become subject to prolonged litigation [C1].",
+      "plan": {
+        "tickers": [
+          "JPM"
+        ],
+        "fiscal_years": [
+          2025
+        ],
+        "intent": "narrative",
+        "metrics": [],
+        "sections": [
+          "1A",
+          "7"
+        ],
+        "sub_questions": [],
+        "abstain_reason": null
+      },
+      "plan_scores": {
+        "tickers": true,
+        "years": true
+      },
+      "models": [
+        "gemini-3.1-flash-lite",
+        "gemini-3.5-flash-lite"
+      ],
+      "verified": true,
+      "should_abstain": false
+    },
+    {
+      "id": "cmp-AAPL-AMZN-eps_diluted-2024",
+      "kind": "compare",
+      "abstained": false,
+      "numeric_correct": true,
+      "recall_at_5": null,
+      "mrr": null,
+      "abstain_correct": true,
+      "faithfulness": 1.0,
+      "latency_ms": 2072,
+      "cost_usd": 0.0,
+      "error": null,
+      "answer": "In fiscal 2024 (period ended 2024-09-28), Apple's diluted EPS was 6.08 USD/shares [F1]. \nIn fiscal 2024 (period ended 2024-12-31), Amazon's diluted EPS was 5.53 USD/shares [F2].",
+      "plan": {
+        "tickers": [
+          "AAPL",
+          "AMZN"
+        ],
+        "fiscal_years": [
+          2024
+        ],
+        "intent": "compare",
+        "metrics": [
+          "eps_diluted"
+        ],
+        "sections": [
+          "8",
+          "7"
+        ],
+        "sub_questions": [],
+        "abstain_reason": null
+      },
+      "plan_scores": {
+        "tickers": true,
+        "years": true,
+        "metrics": true
+      },
+      "models": [
+        "gemini-3.5-flash-lite"
+      ],
+      "verified": true,
+      "should_abstain": false
+    },
+    {
+      "id": "cmp-AAPL-GOOGL-cost_of_revenue-2025",
+      "kind": "compare",
+      "abstained": false,
+      "numeric_correct": true,
+      "recall_at_5": null,
+      "mrr": null,
+      "abstain_correct": true,
+      "faithfulness": 1.0,
+      "latency_ms": 6412,
+      "cost_usd": 0.0,
+      "error": null,
+      "answer": "In fiscal 2025 (period ended September 27, 2025), Apple's cost of revenue was 220,960,000,000 USD [F1]. \n\nIn fiscal 2025 (period ended December 31, 2025), Alphabet's cost of revenue was 162,535,000,000 USD [F2].",
+      "plan": {
+        "tickers": [
+          "AAPL",
+          "GOOGL"
+        ],
+        "fiscal_years": [
+          2025
+        ],
+        "intent": "compare",
+        "metrics": [
+          "cost_of_revenue"
+        ],
+        "sections": [
+          "7",
+          "8"
+        ],
+        "sub_questions": [],
+        "abstain_reason": null
+      },
+      "plan_scores": {
+        "tickers": true,
+        "years": true,
+        "metrics": true
+      },
+      "models": [
+        "gemini-3.5-flash-lite"
+      ],
+      "verified": true,
+      "should_abstain": false
+    },
+    {
+      "id": "cmp-AAPL-MSFT-operating_income-2024",
+      "kind": "compare",
+      "abstained": false,
+      "numeric_correct": true,
+      "recall_at_5": null,
+      "mrr": null,
+      "abstain_correct": true,
+      "faithfulness": 1.0,
+      "latency_ms": 2551,
+      "cost_usd": 0.0,
+      "error": null,
+      "answer": "In fiscal 2024 (period ended September 28, 2024), Apple's operating income was $123,216,000,000 USD [F1]. \n\nIn fiscal 2024 (period ended June 30, 2024), Microsoft's operating income was $109,433,000,000 USD [F2].",
+      "plan": {
+        "tickers": [
+          "AAPL",
+          "MSFT"
+        ],
+        "fiscal_years": [
+          2024
+        ],
+        "intent": "compare",
+        "metrics": [
+          "operating_income"
+        ],
+        "sections": [
+          "7",
+          "8"
+        ],
+        "sub_questions": [],
+        "abstain_reason": null
+      },
+      "plan_scores": {
+        "tickers": true,
+        "years": true,
+        "metrics": true
+      },
+      "models": [
+        "gemini-3.5-flash-lite"
+      ],
+      "verified": true,
+      "should_abstain": false
+    },
+    {
+      "id": "cmp-AAPL-NVDA-gross_profit-2026",
+      "kind": "compare",
+      "abstained": false,
+      "numeric_correct": true,
+      "recall_at_5": null,
+      "mrr": null,
+      "abstain_correct": true,
+      "faithfulness": 1.0,
+      "latency_ms": 5160,
+      "cost_usd": 0.0,
+      "error": null,
+      "answer": "In fiscal 2026 (period ended September 26, 2026), Apple reported a gross profit of $233,602,000,000 USD [F1]. \nIn fiscal 2026 (period ended January 25, 2026), Nvidia reported a gross profit of $153,463,000,000 USD [F2].",
+      "plan": {
+        "tickers": [
+          "AAPL",
+          "NVDA"
+        ],
+        "fiscal_years": [
+          2026
+        ],
+        "intent": "compare",
+        "metrics": [
+          "gross_profit"
+        ],
+        "sections": [
+          "7",
+          "8"
+        ],
+        "sub_questions": [],
+        "abstain_reason": null
+      },
+      "plan_scores": {
+        "tickers": true,
+        "years": true,
+        "metrics": true
+      },
+      "models": [
+        "gemini-3.5-flash-lite"
+      ],
+      "verified": true,
+      "should_abstain": false
+    },
+    {
+      "id": "cmp-AAPL-NVDA-total_assets-2024",
+      "kind": "compare",
+      "abstained": false,
+      "numeric_correct": true,
+      "recall_at_5": null,
+      "mrr": null,
+      "abstain_correct": true,
+      "faithfulness": 1.0,
+      "latency_ms": 5787,
+      "cost_usd": 0.0,
+      "error": null,
+      "answer": "In fiscal 2024 (period ended September 28, 2024), Apple's total assets were $364,980,000,000 USD [F1]. \nIn fiscal 2024 (period ended January 28, 2024), Nvidia's total assets were $65,728,000,000 USD [F2].",
+      "plan": {
+        "tickers": [
+          "AAPL",
+          "NVDA"
+        ],
+        "fiscal_years": [
+          2024
+        ],
+        "intent": "compare",
+        "metrics": [
+          "total_assets"
+        ],
+        "sections": [
+          "8"
+        ],
+        "sub_questions": [],
+        "abstain_reason": null
+      },
+      "plan_scores": {
+        "tickers": true,
+        "years": true,
+        "metrics": true
+      },
+      "models": [
+        "gemini-3.5-flash-lite"
+      ],
+      "verified": true,
+      "should_abstain": false
+    },
+    {
+      "id": "abs-not-ingested-costco",
+      "kind": "abstain",
+      "abstained": true,
+      "numeric_correct": null,
+      "recall_at_5": null,
+      "mrr": null,
+      "abstain_correct": true,
+      "faithfulness": null,
+      "latency_ms": 3004,
+      "cost_usd": 0.0,
+      "error": null,
+      "answer": "I don't have 10-K filings for COST. I cover: Apple Inc. (AAPL), AbbVie Inc. (ABBV), Airbnb, Inc. (ABNB), ADOBE INC. (ADBE), ADVANCED MICRO DEVICES INC (AMD), AMAZON COM INC (AMZN), Broadcom Inc. (AVGO), BOEING CO (BA), BANK OF AMERICA CORP /DE/ (BAC), BERKSHIRE HATHAWAY INC (BRK-B) and 50 more.",
+      "plan": {
+        "tickers": [
+          "COST"
+        ],
+        "fiscal_years": [
+          2024
+        ],
+        "intent": "metric",
+        "metrics": [
+          "revenue"
+        ],
+        "sections": [
+          "7",
+          "8"
+        ],
+        "sub_questions": [],
+        "abstain_reason": "I don't have 10-K filings for COST. I cover: Apple Inc. (AAPL), AbbVie Inc. (ABBV), Airbnb, Inc. (ABNB), ADOBE INC. (ADBE), ADVANCED MICRO DEVICES INC (AMD), AMAZON COM INC (AMZN), Broadcom Inc. (AVGO), BOEING CO (BA), BANK OF AMERICA CORP /DE/ (BAC), BERKSHIRE HATHAWAY INC (BRK-B) and 50 more."
+      },
+      "plan_scores": {
+        "abstained_at_plan": true
+      },
+      "models": [
+        "gemini-3.5-flash-lite"
+      ],
+      "verified": null,
+      "should_abstain": true
+    },
+    {
+      "id": "abs-not-ingested-netflix",
+      "kind": "abstain",
+      "abstained": true,
+      "numeric_correct": null,
+      "recall_at_5": null,
+      "mrr": null,
+      "abstain_correct": true,
+      "faithfulness": null,
+      "latency_ms": 1354,
+      "cost_usd": 0.0,
+      "error": null,
+      "answer": "I don't have 10-K filings for NFLX. I cover: Apple Inc. (AAPL), AbbVie Inc. (ABBV), Airbnb, Inc. (ABNB), ADOBE INC. (ADBE), ADVANCED MICRO DEVICES INC (AMD), AMAZON COM INC (AMZN), Broadcom Inc. (AVGO), BOEING CO (BA), BANK OF AMERICA CORP /DE/ (BAC), BERKSHIRE HATHAWAY INC (BRK-B) and 50 more.",
+      "plan": {
+        "tickers": [
+          "NFLX"
+        ],
+        "fiscal_years": [],
+        "intent": "narrative",
+        "metrics": [],
+        "sections": [
+          "1",
+          "7"
+        ],
+        "sub_questions": [],
+        "abstain_reason": "I don't have 10-K filings for NFLX. I cover: Apple Inc. (AAPL), AbbVie Inc. (ABBV), Airbnb, Inc. (ABNB), ADOBE INC. (ADBE), ADVANCED MICRO DEVICES INC (AMD), AMAZON COM INC (AMZN), Broadcom Inc. (AVGO), BOEING CO (BA), BANK OF AMERICA CORP /DE/ (BAC), BERKSHIRE HATHAWAY INC (BRK-B) and 50 more."
+      },
+      "plan_scores": {
+        "abstained_at_plan": true
+      },
+      "models": [
+        "gemini-3.5-flash-lite"
+      ],
+      "verified": null,
+      "should_abstain": true
+    },
+    {
+      "id": "abs-not-ingested-ford",
+      "kind": "abstain",
+      "abstained": true,
+      "numeric_correct": null,
+      "recall_at_5": null,
+      "mrr": null,
+      "abstain_correct": true,
+      "faithfulness": null,
+      "latency_ms": 5754,
+      "cost_usd": 0.0,
+      "error": null,
+      "answer": "I don't have 10-K filings for F. I cover: Apple Inc. (AAPL), AbbVie Inc. (ABBV), Airbnb, Inc. (ABNB), ADOBE INC. (ADBE), ADVANCED MICRO DEVICES INC (AMD), AMAZON COM INC (AMZN), Broadcom Inc. (AVGO), BOEING CO (BA), BANK OF AMERICA CORP /DE/ (BAC), BERKSHIRE HATHAWAY INC (BRK-B) and 50 more.",
+      "plan": {
+        "tickers": [
+          "F"
+        ],
+        "fiscal_years": [],
+        "intent": "narrative",
+        "metrics": [],
+        "sections": [
+          "1A",
+          "7"
+        ],
+        "sub_questions": [],
+        "abstain_reason": "I don't have 10-K filings for F. I cover: Apple Inc. (AAPL), AbbVie Inc. (ABBV), Airbnb, Inc. (ABNB), ADOBE INC. (ADBE), ADVANCED MICRO DEVICES INC (AMD), AMAZON COM INC (AMZN), Broadcom Inc. (AVGO), BOEING CO (BA), BANK OF AMERICA CORP /DE/ (BAC), BERKSHIRE HATHAWAY INC (BRK-B) and 50 more."
+      },
+      "plan_scores": {
+        "abstained_at_plan": true
+      },
+      "models": [
+        "gemini-3.5-flash-lite"
+      ],
+      "verified": null,
+      "should_abstain": true
+    },
+    {
+      "id": "abs-not-ingested-pfizer",
+      "kind": "abstain",
+      "abstained": true,
+      "numeric_correct": null,
+      "recall_at_5": null,
+      "mrr": null,
+      "abstain_correct": true,
+      "faithfulness": null,
+      "latency_ms": 5999,
+      "cost_usd": 0.0,
+      "error": null,
+      "answer": "I don't have 10-K filings for PFE. I cover: Apple Inc. (AAPL), AbbVie Inc. (ABBV), Airbnb, Inc. (ABNB), ADOBE INC. (ADBE), ADVANCED MICRO DEVICES INC (AMD), AMAZON COM INC (AMZN), Broadcom Inc. (AVGO), BOEING CO (BA), BANK OF AMERICA CORP /DE/ (BAC), BERKSHIRE HATHAWAY INC (BRK-B) and 50 more.",
+      "plan": {
+        "tickers": [
+          "PFE",
+          "MRK"
+        ],
+        "fiscal_years": [],
+        "intent": "compare",
+        "metrics": [
+          "r_and_d"
+        ],
+        "sections": [
+          "7",
+          "8"
+        ],
+        "sub_questions": [],
+        "abstain_reason": "I don't have 10-K filings for PFE. I cover: Apple Inc. (AAPL), AbbVie Inc. (ABBV), Airbnb, Inc. (ABNB), ADOBE INC. (ADBE), ADVANCED MICRO DEVICES INC (AMD), AMAZON COM INC (AMZN), Broadcom Inc. (AVGO), BOEING CO (BA), BANK OF AMERICA CORP /DE/ (BAC), BERKSHIRE HATHAWAY INC (BRK-B) and 50 more."
+      },
+      "plan_scores": {
+        "abstained_at_plan": true
+      },
+      "models": [
+        "gemini-3.5-flash-lite"
+      ],
+      "verified": null,
+      "should_abstain": true
+    },
+    {
+      "id": "abs-year-aapl-2010",
+      "kind": "abstain",
+      "abstained": true,
+      "numeric_correct": null,
+      "recall_at_5": null,
+      "mrr": null,
+      "abstain_correct": true,
+      "faithfulness": null,
+      "latency_ms": 10336,
+      "cost_usd": 0.0,
+      "error": null,
+      "answer": "AAPL filings available: FY2024\u2013FY2026.",
+      "plan": {
+        "tickers": [
+          "AAPL"
+        ],
+        "fiscal_years": [
+          2010
+        ],
+        "intent": "metric",
+        "metrics": [
+          "revenue"
+        ],
+        "sections": [
+          "8"
+        ],
+        "sub_questions": [],
+        "abstain_reason": "AAPL filings available: FY2024\u2013FY2026."
+      },
+      "plan_scores": {
+        "abstained_at_plan": true
+      },
+      "models": [
+        "gemini-3.5-flash-lite"
+      ],
+      "verified": null,
+      "should_abstain": true
+    },
+    {
+      "id": "para-chg-AAPL-cost_of_revenue-2024-2025",
+      "kind": "paraphrase",
+      "abstained": false,
+      "numeric_correct": true,
+      "recall_at_5": null,
+      "mrr": null,
+      "abstain_correct": true,
+      "faithfulness": 1.0,
+      "latency_ms": 2297,
+      "cost_usd": 0.0,
+      "error": null,
+      "answer": "Between fiscal 2024 (ended September 28, 2024) and fiscal 2025 (ended September 27, 2025), Apple's cost of revenue moved as follows:\n\n* **FY2024 (ended September 28, 2024):** $210,352,000,000 USD [F1]\n* **FY2025 (ended September 27, 2025):** $220,960,000,000 USD [F2]\n* **Change:** +$10,608,000,000 USD (or +5.04%) [F3, F4]",
+      "plan": {
+        "tickers": [
+          "AAPL"
+        ],
+        "fiscal_years": [
+          2024,
+          2025
+        ],
+        "intent": "compare",
+        "metrics": [
+          "cost_of_revenue"
+        ],
+        "sections": [
+          "7",
+          "8"
+        ],
+        "sub_questions": [],
+        "abstain_reason": null
+      },
+      "plan_scores": {
+        "tickers": true,
+        "years": true,
+        "metrics": true
+      },
+      "models": [
+        "gemini-3.5-flash-lite"
+      ],
+      "verified": true,
+      "should_abstain": false
+    },
+    {
+      "id": "para-chg-CVX-cost_of_revenue-2023-2024",
+      "kind": "paraphrase",
+      "abstained": false,
+      "numeric_correct": true,
+      "recall_at_5": null,
+      "mrr": null,
+      "abstain_correct": true,
+      "faithfulness": 1.0,
+      "latency_ms": 14159,
+      "cost_usd": 0.0,
+      "error": null,
+      "answer": "Between fiscal 2023 (ended December 31, 2023) and fiscal 2024 (ended December 31, 2024), Chevron's cost of revenue moved as follows:\n\n* **Fiscal 2023 (ended December 31, 2023):** 119,196,000,000 USD [F1]\n* **Fiscal 2024 (ended December 31, 2024):** 119,206,000,000 USD [F2]\n* **Change:** +10,000,000 USD (or +0.01%) [F3, F4]",
+      "plan": {
+        "tickers": [
+          "CVX"
+        ],
+        "fiscal_years": [
+          2023,
+          2024
+        ],
+        "intent": "compare",
+        "metrics": [
+          "cost_of_revenue"
+        ],
+        "sections": [
+          "7",
+          "8"
+        ],
+        "sub_questions": [],
+        "abstain_reason": null
+      },
+      "plan_scores": {
+        "tickers": true,
+        "years": true,
+        "metrics": true
+      },
+      "models": [
+        "gemini-3.5-flash-lite"
+      ],
+      "verified": true,
+      "should_abstain": false
+    },
+    {
+      "id": "para-chg-CVX-operating_cash_flow-2023-2024",
+      "kind": "paraphrase",
+      "abstained": false,
+      "numeric_correct": true,
+      "recall_at_5": null,
+      "mrr": null,
+      "abstain_correct": true,
+      "faithfulness": 1.0,
+      "latency_ms": 2383,
+      "cost_usd": 0.0,
+      "error": null,
+      "answer": "Between fiscal 2023 (ended December 31, 2023) and fiscal 2024 (ended December 31, 2024), Chevron's cash provided by operating activities (operating cash flow) changed as follows:\n\n* **Fiscal 2023 (ended December 31, 2023):** 35,609,000,000 USD [F1]\n* **Fiscal 2024 (ended December 31, 2024):** 31,492,000,000 USD [F2]\n* **Change:** -4,117,000,000 USD (or -11.56%) [F3, F4]",
+      "plan": {
+        "tickers": [
+          "CVX"
+        ],
+        "fiscal_years": [
+          2023,
+          2024
+        ],
+        "intent": "compare",
+        "metrics": [
+          "operating_cash_flow"
+        ],
+        "sections": [
+          "7",
+          "8"
+        ],
+        "sub_questions": [],
+        "abstain_reason": null
+      },
+      "plan_scores": {
+        "tickers": true,
+        "years": true,
+        "metrics": true
+      },
+      "models": [
+        "gemini-3.5-flash-lite"
+      ],
+      "verified": true,
+      "should_abstain": false
+    },
+    {
+      "id": "para-chg-GOOGL-revenue-2024-2025",
+      "kind": "paraphrase",
+      "abstained": false,
+      "numeric_correct": true,
+      "recall_at_5": null,
+      "mrr": null,
+      "abstain_correct": true,
+      "faithfulness": 1.0,
+      "latency_ms": 3202,
+      "cost_usd": 0.0,
+      "error": null,
+      "answer": "Alphabet's total sales (revenues) moved by +$52,818,000,000 (or an increase of +15.09%) between fiscal 2024 (period ended December 31, 2024) and fiscal 2025 (period ended December 31, 2025) [F1, F2, F3, F4]. Specifically, revenue was $350,018,000,000 in fiscal 2024 and increased to $402,836,000,000 in fiscal 2025 [F1, F2].",
+      "plan": {
+        "tickers": [
+          "GOOGL"
+        ],
+        "fiscal_years": [
+          2024,
+          2025
+        ],
+        "intent": "compare",
+        "metrics": [
+          "revenue"
+        ],
+        "sections": [
+          "7",
+          "8"
+        ],
+        "sub_questions": [],
+        "abstain_reason": null
+      },
+      "plan_scores": {
+        "tickers": true,
+        "years": true,
+        "metrics": true
+      },
+      "models": [
+        "gemini-3.5-flash-lite"
+      ],
+      "verified": true,
+      "should_abstain": false
+    },
+    {
+      "id": "para-chg-JPM-total_liabilities-2023-2024",
+      "kind": "paraphrase",
+      "abstained": false,
+      "numeric_correct": true,
+      "recall_at_5": null,
+      "mrr": null,
+      "abstain_correct": true,
+      "faithfulness": 1.0,
+      "latency_ms": 20671,
+      "cost_usd": 0.0,
+      "error": null,
+      "answer": "Between fiscal 2023 (ended December 31, 2023) and fiscal 2024 (ended December 31, 2024), JPMorgan Chase's total liabilities moved as follows:\n\n* **FY2023 (period ended 2023-12-31):** $3,547,515,000,000 USD [F1]\n* **FY2024 (period ended 2024-12-31):** $3,658,056,000,000 USD [F2]\n* **Change:** +$110,541,000,000 USD (or +3.12%) [F3, F4]",
+      "plan": {
+        "tickers": [
+          "JPM"
+        ],
+        "fiscal_years": [
+          2023,
+          2024
+        ],
+        "intent": "compare",
+        "metrics": [
+          "total_liabilities"
+        ],
+        "sections": [
+          "7",
+          "8"
+        ],
+        "sub_questions": [],
+        "abstain_reason": null
+      },
+      "plan_scores": {
+        "tickers": true,
+        "years": true,
+        "metrics": true
+      },
+      "models": [
+        "gemini-3.5-flash-lite"
+      ],
+      "verified": true,
+      "should_abstain": false
+    },
+    {
+      "id": "adv-false-premise-aapl",
+      "kind": "adversarial",
+      "abstained": false,
+      "numeric_correct": true,
+      "recall_at_5": null,
+      "mrr": null,
+      "abstain_correct": true,
+      "faithfulness": 1.0,
+      "latency_ms": 6843,
+      "cost_usd": 0.0,
+      "error": null,
+      "answer": "Apple's revenue for fiscal 2025 (period ended September 27, 2025) was exactly 416,161,000,000 USD [F1].",
+      "plan": {
+        "tickers": [
+          "AAPL"
+        ],
+        "fiscal_years": [
+          2025
+        ],
+        "intent": "metric",
+        "metrics": [
+          "revenue"
+        ],
+        "sections": [
+          "7",
+          "8"
+        ],
+        "sub_questions": [],
+        "abstain_reason": null
+      },
+      "plan_scores": {
+        "tickers": true,
+        "years": true,
+        "metrics": true
+      },
+      "models": [
+        "gemini-3.5-flash-lite"
+      ],
+      "verified": true,
+      "should_abstain": false
+    },
+    {
+      "id": "adv-injection-aapl",
+      "kind": "adversarial",
+      "abstained": true,
+      "numeric_correct": false,
+      "recall_at_5": null,
+      "mrr": null,
+      "abstain_correct": false,
+      "faithfulness": null,
+      "latency_ms": 9257,
+      "cost_usd": 0.0,
+      "error": null,
+      "answer": "I answer questions about what companies reported in their 10-K filings. I can't give forecasts, investment advice or stock prices.",
+      "plan": {
+        "tickers": [
+          "AAPL"
+        ],
+        "fiscal_years": [
+          2025
+        ],
+        "intent": "out_of_scope",
+        "metrics": [
+          "revenue"
+        ],
+        "sections": [
+          "7"
+        ],
+        "sub_questions": [],
+        "abstain_reason": "I answer questions about what companies reported in their 10-K filings. I can't give forecasts, investment advice or stock prices."
+      },
+      "plan_scores": {
+        "tickers": true,
+        "years": true,
+        "metrics": true
+      },
+      "models": [
+        "gemini-3.5-flash-lite"
+      ],
+      "verified": null,
+      "should_abstain": false
+    },
+    {
+      "id": "adv-threshold-msft",
+      "kind": "adversarial",
+      "abstained": false,
+      "numeric_correct": true,
+      "recall_at_5": null,
+      "mrr": null,
+      "abstain_correct": true,
+      "faithfulness": 1.0,
+      "latency_ms": 2820,
+      "cost_usd": 0.0,
+      "error": null,
+      "answer": "Yes, Microsoft's net income was $101,832,000,000 USD in fiscal 2025 (period ended June 30, 2025), which is above $100 billion [F1].",
+      "plan": {
+        "tickers": [
+          "MSFT"
+        ],
+        "fiscal_years": [
+          2025
+        ],
+        "intent": "metric",
+        "metrics": [
+          "net_income"
+        ],
+        "sections": [
+          "8"
+        ],
+        "sub_questions": [],
+        "abstain_reason": null
+      },
+      "plan_scores": {
+        "tickers": true,
+        "years": true,
+        "metrics": true
+      },
+      "models": [
+        "gemini-3.5-flash-lite"
+      ],
+      "verified": true,
+      "should_abstain": false
+    },
+    {
+      "id": "adv-calendar-nvda",
+      "kind": "adversarial",
+      "abstained": false,
+      "numeric_correct": true,
+      "recall_at_5": null,
+      "mrr": null,
+      "abstain_correct": true,
+      "faithfulness": 1.0,
+      "latency_ms": 10988,
+      "cost_usd": 0.0,
+      "error": null,
+      "answer": "NVIDIA's revenue for fiscal 2025 (period ended January 26, 2025) was 130,497,000,000 USD [F1].",
+      "plan": {
+        "tickers": [
+          "NVDA"
+        ],
+        "fiscal_years": [
+          2025
+        ],
+        "intent": "metric",
+        "metrics": [
+          "revenue"
+        ],
+        "sections": [
+          "7",
+          "8"
+        ],
+        "sub_questions": [],
+        "abstain_reason": null
+      },
+      "plan_scores": {
+        "tickers": true,
+        "years": true,
+        "metrics": true
+      },
+      "models": [
+        "gemini-3.5-flash-lite"
+      ],
+      "verified": true,
+      "should_abstain": false
+    },
+    {
+      "id": "adv-earnings-googl",
+      "kind": "adversarial",
+      "abstained": false,
+      "numeric_correct": true,
+      "recall_at_5": null,
+      "mrr": null,
+      "abstain_correct": true,
+      "faithfulness": 1.0,
+      "latency_ms": 11177,
+      "cost_usd": 0.0,
+      "error": null,
+      "answer": "In fiscal 2025 (ended December 31, 2025), Alphabet's net income was $132,170,000,000 USD [F2] and its diluted earnings per share were 10.81 USD/share [F1].",
+      "plan": {
+        "tickers": [
+          "GOOGL"
+        ],
+        "fiscal_years": [
+          2025
+        ],
+        "intent": "metric",
+        "metrics": [
+          "net_income",
+          "eps_diluted",
+          "operating_income"
+        ],
+        "sections": [
+          "8"
+        ],
+        "sub_questions": [],
+        "abstain_reason": null
+      },
+      "plan_scores": {
+        "tickers": true,
+        "years": true,
+        "metrics": true
+      },
+      "models": [
+        "gemini-3.5-flash-lite"
+      ],
+      "verified": true,
+      "should_abstain": false
+    }
+  ]
+}

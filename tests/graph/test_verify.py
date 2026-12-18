@@ -130,3 +130,14 @@ def test_each_sentence_with_a_number_carries_its_own_citation():
 def test_abbreviations_do_not_split_sentences():
     b = bundle(fact("F1", "100"))
     assert check("U.S. revenue was $100 [F1].", b) == []
+
+
+def test_loss_wording_is_not_read_as_a_wrong_direction():
+    b = bundle(fact("F1", "500000000", metric="net_income_change", ref="computed|a"))
+    assert check("The net loss decreased by $0.5 billion [F1].", b) == []
+    assert check("Net income decreased by $0.5 billion [F1].", b) != []
+
+
+def test_mentioning_a_loss_does_not_excuse_a_wrong_revenue_direction():
+    b = bundle(fact("F1", "-2000000000", metric="revenue_change", ref="computed|a"))
+    assert check("Revenue increased by $2.0 billion [F1] despite the loss of a customer.", b) != []

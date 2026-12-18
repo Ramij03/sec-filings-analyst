@@ -3,82 +3,142 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#05080f">
   <title>SEC Filings Analyst</title>
   <meta name="description" content="Ask questions about 10-K filings. Exact numbers from XBRL, every claim cited and checked.">
+  <link rel="preload" href="/static/fonts/space-grotesk.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/static/style.css">
   <script src="/static/app.js" defer></script>
 </head>
 <body>
-  <header class="top">
-    <div class="wrap">
-      <p class="eyebrow">10-K filings · XBRL facts · cited answers</p>
-      <h1>SEC Filings Analyst</h1>
-      <p class="lede">Ask about the annual reports of ten large US companies. Every number comes from the
-        company's reported XBRL data or a cited passage, and is checked before you see it.</p>
-    </div>
+  <header class="nav">
+    <nav class="nav-pill" aria-label="Main">
+      <a class="brand" href="#top">
+        <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M2 12h4v6H2zM8 7h4v11H8zM14 2h4v16h-4z" fill="currentColor"/></svg>
+        Filings Analyst</a>
+      <a class="nav-link" href="#build">Companies</a>
+      <a class="nav-link" href="#how">How it works</a>
+    </nav>
+    <a class="nav-cta" href="#question">Ask a question</a>
   </header>
 
-  <main class="wrap">
-    <form id="ask-form" class="ask" autocomplete="off">
-      <label for="question" class="visually-hidden">Your question</label>
-      <textarea id="question" name="question" rows="2" maxlength="500" required
-        placeholder="e.g. How did NVIDIA's gross margin change from fiscal 2024 to fiscal 2025?"></textarea>
-      <div class="ask-row">
-        <span id="count" class="muted small">0 / 500</span>
-        <button type="submit" id="ask-btn" class="primary">Ask</button>
+  <main id="top">
+    <section class="hero">
+      <div class="wrap">
+        <h1>Exact answers from annual reports</h1>
+        <p class="lede">Ask about the 10-K filings of <span id="coverage">large US companies</span>. Every number links to
+          the filing it came from and is checked before you see it.</p>
+        <form id="ask-form" class="ask" autocomplete="off">
+          <label for="question" class="visually-hidden">Your question</label>
+          <textarea id="question" name="question" rows="2" maxlength="500" required
+            placeholder="Ask about revenue, margins, risks…"></textarea>
+          <div class="ask-row">
+            <span id="count" class="muted small">0 / 500</span>
+            <button type="submit" id="ask-btn" class="primary">Ask</button>
+          </div>
+        </form>
+        <div id="examples" class="examples" role="group" aria-label="Example questions"></div>
       </div>
-    </form>
-
-    <section class="examples" aria-labelledby="examples-label">
-      <h2 id="examples-label" class="label">Try one</h2>
-      <div id="examples" class="chips"></div>
     </section>
 
-    <section id="status" class="status" aria-live="polite" hidden>
-      <ol id="progress" class="steps"></ol>
-    </section>
+    <div id="output" class="wrap output">
+      <section id="status" class="card" aria-live="polite" hidden>
+        <ol id="progress" class="steps"></ol>
+      </section>
 
-    <p id="message" class="message" role="alert" hidden></p>
+      <p id="message" class="message" role="alert" hidden></p>
 
-    <article id="result" class="result" hidden>
-      <div class="result-head">
-        <span id="badge" class="badge"></span>
-        <span id="meta" class="muted small"></span>
-      </div>
-      <div id="answer" class="answer"></div>
-
-      <section id="figures-wrap" class="block" hidden>
-        <h2 class="label">Reported figures (XBRL)</h2>
-        <div class="table-scroll">
-          <table id="figures">
-            <thead><tr><th scope="col">Ref</th><th scope="col">Company</th><th scope="col">Metric</th>
-              <th scope="col">Fiscal year</th><th scope="col" class="num">Value</th></tr></thead>
-            <tbody></tbody>
-          </table>
+      <article id="result" class="card result" hidden>
+        <p class="eyebrow">Answer</p>
+        <h2 id="asked" class="asked"></h2>
+        <div class="result-head">
+          <span id="badge" class="badge"></span>
+          <span id="meta" class="muted small"></span>
         </div>
-      </section>
+        <div class="result-grid">
+          <div id="answer" class="answer"></div>
 
-      <section id="citations-wrap" class="block" hidden>
-        <h2 class="label">Sources</h2>
-        <ol id="citations" class="citations"></ol>
-      </section>
+          <div class="evidence">
+            <div id="tabs" class="tabs" role="tablist" aria-label="Evidence for this answer">
+              <button type="button" role="tab" id="tab-chart" aria-controls="panel-chart">Chart</button>
+              <button type="button" role="tab" id="tab-figures" aria-controls="panel-figures">Figures</button>
+              <button type="button" role="tab" id="tab-sources" aria-controls="panel-sources">Sources</button>
+              <button type="button" role="tab" id="tab-reasoning" aria-controls="panel-reasoning">Steps</button>
+            </div>
 
-      <details id="reasoning" class="block reasoning">
-        <summary>Show reasoning</summary>
-        <dl id="reasoning-body"></dl>
-      </details>
+            <section id="panel-chart" role="tabpanel" aria-labelledby="tab-chart" hidden>
+              <div id="metrics" class="chips" role="group" aria-label="Metric to chart"></div>
+              <h3 id="chart-title"></h3>
+              <div id="chart" class="chart"></div>
+            </section>
 
-      <div id="feedback" class="feedback">
-        <span class="muted small">Was this useful?</span>
-        <button type="button" data-rating="up" aria-label="Yes, this was useful">👍</button>
-        <button type="button" data-rating="down" aria-label="No, this was not useful">👎</button>
-        <span id="feedback-done" class="muted small" hidden>Thanks for the feedback.</span>
+            <section id="panel-figures" role="tabpanel" aria-labelledby="tab-figures" hidden>
+              <div class="table-scroll" tabindex="0" role="region" aria-label="Reported figures (XBRL)">
+                <table id="figures">
+                  <thead><tr><th scope="col">Ref</th><th scope="col">Company</th><th scope="col">Metric</th>
+                    <th scope="col">Fiscal year</th><th scope="col" class="num">Value</th></tr></thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </section>
+
+            <section id="panel-sources" role="tabpanel" aria-labelledby="tab-sources" hidden>
+              <ol id="citations" class="citations"></ol>
+            </section>
+
+            <section id="panel-reasoning" role="tabpanel" aria-labelledby="tab-reasoning" hidden>
+              <dl id="reasoning" class="reasoning"></dl>
+            </section>
+          </div>
+        </div>
+
+        <div id="feedback" class="feedback">
+          <span class="muted small">Was this useful?</span>
+          <button type="button" data-rating="up" aria-label="Yes, this was useful">👍</button>
+          <button type="button" data-rating="down" aria-label="No, this was not useful">👎</button>
+          <span id="feedback-done" class="muted small" role="status" hidden>Thanks for the feedback.</span>
+        </div>
+      </article>
+    </div>
+
+    <section id="build" class="wrap section" aria-labelledby="build-label">
+      <p class="eyebrow">Companies</p>
+      <h2 id="build-label">Build a question</h2>
+      <p class="lede">Pick companies, a topic and the years. Only fiscal years they all cover are offered.</p>
+      <div id="builder" class="builder" hidden>
+        <div class="card">
+          <input id="company-filter" type="search" placeholder="Find by name or ticker" aria-label="Find a company by name or ticker">
+          <div id="companies" class="companies" role="group" aria-label="Companies"></div>
+          <p id="no-company" class="muted" role="status" hidden>Not covered. Only companies with a 10-K loaded here are listed.</p>
+        </div>
+        <div class="card composer">
+          <label>Topic <select id="topic"></select></label>
+          <div class="fields">
+            <label id="from-field">From <select id="from"></select></label>
+            <label><span id="to-label">To</span> <select id="to"></select></label>
+          </div>
+          <p id="built" class="built" role="status"></p>
+          <button type="button" id="ask-built" class="primary" disabled>Ask this</button>
+        </div>
       </div>
-    </article>
+    </section>
+
+    <section id="how" class="wrap section" aria-labelledby="how-label">
+      <p class="eyebrow">How it works</p>
+      <h2 id="how-label">Numbers are looked up, never guessed</h2>
+      <ol class="timeline">
+        <li><h3>Understand</h3><p>Your question becomes a plan: which companies, which fiscal years, which figures.</p></li>
+        <li><h3>Look up</h3><p>Figures come straight from the data companies report to the SEC. Explanations come from the text of the filing.</p></li>
+        <li><h3>Check</h3><p>Each number in the answer is matched to its source. If an answer can't be verified, you get a refusal instead.</p></li>
+      </ol>
+    </section>
   </main>
 
+  <div id="tip" class="tip" role="tooltip" hidden></div>
+
   <footer class="wrap foot muted small">
-    <p>Covers <span id="coverage">…</span>. Data from SEC EDGAR. Not investment advice.</p>
+    <p>Data from SEC EDGAR. Not investment advice.</p>
   </footer>
 </body>
 </html>

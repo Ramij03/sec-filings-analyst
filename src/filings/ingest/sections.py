@@ -1,4 +1,6 @@
-"""Split a 10-K HTML document into its Items (1, 1A, 7, ...), skipping the table of contents."""
+"""Split a 10-K HTML document into its Items (1, 1A, 7, ...), skipping the table of contents.
+
+A filing that does not use Item headings comes back as one section with item ""."""
 import re
 import warnings
 from dataclasses import dataclass
@@ -25,7 +27,7 @@ class Section:
 
 def _lines(html: str) -> list[str]:
     soup = BeautifulSoup(html, "lxml")
-    for tag in soup(["script", "style"]):
+    for tag in soup(["script", "style", "ix:header"]):
         tag.decompose()
     for tag in soup.find_all(BLOCKS):
         tag.insert_before("\n")
@@ -62,4 +64,9 @@ def split_items(html: str) -> list[Section]:
         text = "\n".join(body)
         if item not in best or len(text) > len(best[item][2]):
             best[item] = (start, title, text)
-    return [Section(item, title, text) for item, (start, title, text) in sorted(best.items(), key=lambda kv: kv[1][0])]
+    sections = [Section(item, title, text)
+                for item, (start, title, text) in sorted(best.items(), key=lambda kv: kv[1][0])]
+    front = "\n".join(lines[:heads[0][0]] if heads else lines)
+    if len(front) > sum(map(len, lines)) / 2:  # no Item headings, or only an index at the end: keep the text unlabelled
+        sections.insert(0, Section("", "", front))
+    return sections

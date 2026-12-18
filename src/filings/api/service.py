@@ -135,6 +135,7 @@ class AskService:
             log.info("data_changed", extra={"stamp": stamp})
 
     def catalog(self) -> list[dict]:
+        self._refresh()
         return [{"ticker": c.ticker, "name": c.name, "years": c.years} for c in self.deps.catalog.values()]
 
     def ready(self) -> tuple[bool, str]:

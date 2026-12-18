@@ -55,6 +55,10 @@ def upsert_facts(conn: psycopg.Connection, facts: list[Fact]) -> int:
     return len(facts)
 
 
+def delete_facts(conn: psycopg.Connection, cik: str, period_ends: list[date]) -> None:
+    conn.execute("delete from facts where cik = %s and period_end = any(%s)", (cik, period_ends))
+
+
 def existing_chunk_hashes(conn: psycopg.Connection, hashes: list[str]) -> set[str]:
     if not hashes:
         return set()
