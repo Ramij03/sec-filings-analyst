@@ -23,7 +23,9 @@ from filings.api.guards import Budget, RateLimiter
 from filings.config import Settings
 from filings.db import queries as q
 from filings.graph.graph import Deps, build_graph, graph_events, with_catalog
-from filings.graph.state import GraphConfig
+from filings.graph.nodes.fetch_metrics import fetch_metrics
+from filings.graph.state import DERIVED, MAX_COMPANIES, GraphConfig, QueryPlan
+from filings.ingest.xbrl import METRICS
 from filings.llm import serving_call_timeout
 
 log = logging.getLogger(__name__)
@@ -137,6 +139,18 @@ class AskService:
     def catalog(self) -> list[dict]:
         self._refresh()
         return [{"ticker": c.ticker, "name": c.name, "years": c.years} for c in self.deps.catalog.values()]
+
+    def figures(self, tickers: list[str], metric: str, start: int, end: int) -> list[dict] | None:
+        """Reported values, margins and changes straight from the facts table: no model, so no budget or rate limit.
+        None: a company, metric or number of companies this does not cover."""
+        catalog = self.deps.catalog
+        if (not 1 <= len(tickers) <= MAX_COMPANIES or any(t not in catalog for t in tickers)
+                or metric not in {*METRICS, *DERIVED}):
+            return None
+        years = sorted({y for t in tickers for y in catalog[t].years if start <= y <= end})
+        plan = QueryPlan(tickers=list(dict.fromkeys(tickers)), fiscal_years=years, intent="metric", metrics=[metric])
+        with self.pool.connection() as conn:
+            return [f.row() for f in fetch_metrics(plan, conn).facts]
 
     def ready(self) -> tuple[bool, str]:
         try:

@@ -35,19 +35,32 @@
             placeholder="Ask about revenue, margins, risks…"></textarea>
           <div class="ask-row">
             <span id="count" class="muted small">0 / 500</span>
-            <button type="submit" id="ask-btn" class="primary">Ask</button>
+            <button type="submit" id="ask-btn" class="primary">Ask <kbd aria-hidden="true">↵</kbd></button>
           </div>
         </form>
         <div id="examples" class="examples" role="group" aria-label="Example questions"></div>
+        <dl id="stats" class="stats" hidden></dl>
       </div>
     </section>
 
     <div id="output" class="wrap output">
-      <section id="status" class="card" aria-live="polite" hidden>
-        <ol id="progress" class="steps"></ol>
+      <section id="status" class="card waiting" hidden aria-label="Working on your answer">
+        <div>
+          <p class="eyebrow">Working on it <span id="timer" class="timer"></span></p>
+          <ol id="progress" class="steps" aria-live="polite"></ol>
+          <p id="slow" class="muted small" hidden>Taking longer than usual, still working.</p>
+        </div>
+        <div class="evidence">
+          <h3 id="early-title" class="early-title">Preparing the evidence</h3>
+          <div id="early" class="chart"></div>
+          <p id="early-note" class="muted small" hidden>Reported figures from the SEC. The written answer is still being checked.</p>
+        </div>
       </section>
 
-      <p id="message" class="message" role="alert" hidden></p>
+      <div id="message" class="message" role="alert" hidden>
+        <span id="message-text"></span>
+        <button type="button" id="retry" class="chip" hidden>Try again</button>
+      </div>
 
       <article id="result" class="card result" hidden>
         <p class="eyebrow">Answer</p>
@@ -55,7 +68,9 @@
         <div class="result-head">
           <span id="badge" class="badge"></span>
           <span id="meta" class="muted small"></span>
+          <button type="button" id="copy" class="chip">Copy answer</button>
         </div>
+        <ul id="tiles" class="tiles" aria-label="Key figures" hidden></ul>
         <div class="result-grid">
           <div id="answer" class="answer"></div>
 
@@ -104,22 +119,29 @@
 
     <section id="build" class="wrap section" aria-labelledby="build-label">
       <p class="eyebrow">Companies</p>
-      <h2 id="build-label">Build a question</h2>
-      <p class="lede">Pick companies, a topic and the years. Only fiscal years they all cover are offered.</p>
+      <h2 id="build-label">Explore, then ask</h2>
+      <p class="lede">Pick up to 5 companies and see their reported figures straight away. Ask when you want the story behind them.</p>
       <div id="builder" class="builder" hidden>
-        <div class="card">
+        <div class="card picker">
           <input id="company-filter" type="search" placeholder="Find by name or ticker" aria-label="Find a company by name or ticker">
           <div id="companies" class="companies" role="group" aria-label="Companies"></div>
           <p id="no-company" class="muted" role="status" hidden>Not covered. Only companies with a 10-K loaded here are listed.</p>
         </div>
-        <div class="card composer">
-          <label>Topic <select id="topic"></select></label>
-          <div class="fields">
-            <label id="from-field">From <select id="from"></select></label>
-            <label><span id="to-label">To</span> <select id="to"></select></label>
+        <div class="card explorer">
+          <div id="picked" class="picked" role="group" aria-label="Picked companies, press to remove"></div>
+          <div id="topics" class="chips scroll" role="group" aria-label="Topic"></div>
+          <div class="live-head">
+            <h3 id="live-title"></h3>
+            <div class="fields">
+              <label id="from-field"><span class="visually-hidden">From fiscal year</span><select id="from"></select></label>
+              <label><span class="visually-hidden">To fiscal year</span><select id="to"></select></label>
+            </div>
           </div>
-          <p id="built" class="built" role="status"></p>
-          <button type="button" id="ask-built" class="primary" disabled>Ask this</button>
+          <div id="live" class="chart live"></div>
+          <div class="composer">
+            <p id="built" class="built" role="status"></p>
+            <button type="button" id="ask-built" class="primary" disabled>Ask this</button>
+          </div>
         </div>
       </div>
     </section>

@@ -17,12 +17,28 @@ BLOCKS = ["p", "div", "tr", "td", "th", "li", "br", "h1", "h2", "h3", "h4", "h5"
           "ul", "ol", "pre", "blockquote", "title"]
 MAX_HEADING_LEN = 200  # real headings are short lines; longer lines are sentences mentioning an Item
 
+MAX_CELL_LEN = 300  # longer "cells" are prose laid out in columns, not data
+BULLETS = {"•", "●", "▪", "◦", "■", "–", "-", "*", "o"}
+
 
 @dataclass(frozen=True)
 class Section:
     item: str
     title: str
     text: str
+
+
+def _table_row(tr) -> str | None:
+    """A data row as one line, "Japan | $30,908 | 8%", so a number keeps its label. None: leave the row as it is."""
+    if tr.find("table"):
+        return None
+    cells = [c for c in (" ".join(td.get_text().split()) for td in tr.find_all(["td", "th"])) if c]
+    if len(cells) < 2 or max(map(len, cells)) > MAX_CELL_LEN or HEADING.match(cells[0]):
+        return None
+    if cells[0] in BULLETS:
+        return " ".join(cells)
+    row = " | ".join(cells)
+    return re.sub(r" \| (?=[)%])", "", re.sub(r"(?<=[$€£(]) \| ", "", row))  # "$", "%" and ")" have cells of their own
 
 
 def _lines(html: str) -> list[str]:
@@ -32,6 +48,9 @@ def _lines(html: str) -> list[str]:
     for tag in soup.find_all(BLOCKS):
         tag.insert_before("\n")
         tag.insert_after("\n")
+    for tr in soup.find_all("tr"):
+        if (row := _table_row(tr)) is not None:
+            tr.string = f"\n{row}\n"
     text = soup.get_text().replace("\xa0", " ")
     return [ln for ln in (" ".join(raw.split()) for raw in text.splitlines()) if ln]
 

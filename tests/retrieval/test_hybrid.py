@@ -37,3 +37,16 @@ def test_text_search_targets_keeps_each_company_year(seeded_db):
     hits = text_search_targets(seeded_db, "supply disruption", 2, ["AAPL", "JPM"], [2024], EMB.name)
     assert {h.ticker for h in hits} == {"AAPL", "JPM"} and all(h.fiscal_year == 2024 for h in hits)
     assert text_search_targets(seeded_db, "supply", 2, ["AAPL"], [2024], "other-model") == []
+
+
+def test_keyword_search_ranks_a_rare_word_above_a_repeated_common_one(seeded_db):
+    acc = seeded_db.execute("select accession from filings f join companies using (cik)"
+                            " where ticker = 'AAPL' and fiscal_year = 2024").fetchone()[0]
+    texts = ["revenue " * 6 + "grew", "a tariff lowered revenue", *(f"revenue in region {i}" for i in range(8))]
+    seeded_db.execute("delete from chunks where accession = %s", (acc,))
+    for i, t in enumerate(texts):
+        seeded_db.execute("insert into chunks (accession, section, chunk_index, text, token_count, embedding,"
+                          " content_hash, embedding_model) values (%s, '7', %s, %s, %s, %s, %s, %s)",
+                          (acc, i, t, len(t.split()), str(EMB.embed([t])[0]), f"bm25-{i}", EMB.name))
+    hits = text_search_targets(seeded_db, "tariff revenue", 3, ["AAPL"], [2024], EMB.name)
+    assert hits[0].text == "a tariff lowered revenue"

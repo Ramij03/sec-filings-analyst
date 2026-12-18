@@ -205,16 +205,29 @@ def vector_search_targets(conn: psycopg.Connection, embedding: list[float], k: i
 
 def text_search_targets(conn: psycopg.Connection, query: str, k: int, tickers: list[str], years: list[int],
                         embedding_model: str | None = None, section: str | None = None) -> list[ChunkHit]:
+    """BM25 (k1 = 1.2, b = 0.75) over the words of the query, any of which may match. Word rarity and average length are
+    taken within each (company, year): that is the set being ranked, and it is small enough to score in full."""
     rows = conn.execute(
-        f"""with q as (select nullif(replace(plainto_tsquery('english', %(q)s)::text, ' & ', ' | '), '')::tsquery as tq)
-           select content_hash, accession, ticker, fiscal_year, section, text, rank, url from (
-             select ch.content_hash, ch.accession, co.ticker, f.fiscal_year, ch.section, ch.text,
-                    ts_rank_cd(ch.tsv, q.tq) as rank, f.url,
-                    row_number() over (partition by co.ticker, f.fiscal_year
-                                       order by ts_rank_cd(ch.tsv, q.tq) desc, ch.content_hash) as rn
-             from q, chunks ch join filings f using (accession) join companies co using (cik)
-             where q.tq is not null and ch.tsv @@ q.tq and {_TARGET_FILTER}) t
-           where rn <= %(k)s order by rank desc, content_hash""",
+        f"""with q as (select tsvector_to_array(to_tsvector('english', %(q)s)) as words),
+           docs as (
+             select ch.content_hash, ch.accession, co.ticker, f.fiscal_year, ch.section, ch.text, f.url, ch.tsv,
+                    ch.token_count / avg(ch.token_count) over target as rel_len, count(*) over target as n
+             from chunks ch join filings f using (accession) join companies co using (cik)
+             where {_TARGET_FILTER}
+             window target as (partition by co.ticker, f.fiscal_year)),
+           matches as (
+             select d.content_hash, d.rel_len, d.n, cardinality(w.positions) as tf,
+                    count(*) over (partition by d.ticker, d.fiscal_year, w.lexeme) as df
+             from q, docs d, unnest(d.tsv) w where w.lexeme = any(q.words)),
+           scores as (
+             select content_hash, sum(ln(1 + (n - df + 0.5) / (df + 0.5))
+                                      * tf * 2.2 / (tf + 1.2 * (0.25 + 0.75 * rel_len))) as score
+             from matches group by content_hash)
+           select content_hash, accession, ticker, fiscal_year, section, text, score::float8, url from (
+             select d.*, s.score, row_number() over (partition by d.ticker, d.fiscal_year
+                                                     order by s.score desc, d.content_hash) as rn
+             from scores s join docs d using (content_hash)) t
+           where rn <= %(k)s order by score desc, content_hash""",
         {"q": query, "k": k, "tickers": tickers, "years": years, "model": embedding_model, "section": section})
     return [ChunkHit(*r) for r in rows]
 

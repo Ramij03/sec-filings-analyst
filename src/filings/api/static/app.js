@@ -19,17 +19,28 @@ const RUNNING = { // what the pipeline is doing after each finished step
   start: "Reading your question", plan: "Looking in the filings", fetch_metrics: "Working on the answer",
   retrieve_text: "Writing the answer", generate: "Checking every number and citation", verify: "Finishing",
 };
-const TOPICS = [ // [label, wording in the question]; "risks" is about the text of one filing
-  ["Revenue", "revenue"], ["Net income", "net income"], ["Operating income", "operating income"],
-  ["Gross margin", "gross margin"], ["Operating margin", "operating margin"], ["Net margin", "net margin"],
-  ["R&D spending", "R&D spending"], ["Operating cash flow", "operating cash flow"],
-  ["Diluted EPS", "diluted EPS"], ["Main risks", "risks"],
+const TOPICS = [ // [label, wording in the question, metric to chart]; "risks" is about the text of one filing
+  ["Revenue", "revenue", "revenue"], ["Net income", "net income", "net_income"],
+  ["Operating income", "operating income", "operating_income"], ["Gross margin", "gross margin", "gross_margin"],
+  ["Operating margin", "operating margin", "operating_margin"], ["Net margin", "net margin", "net_margin"],
+  ["R&D spending", "R&D spending", "r_and_d"], ["Cash flow", "operating cash flow", "operating_cash_flow"],
+  ["Diluted EPS", "diluted EPS", "eps_diluted"], ["Main risks", "risks", null],
 ];
+const START_WITH = ["AAPL", "MSFT", "NVDA"]; // so the explorer shows something real on arrival
+// SEC names are often capitals ("AMAZON COM INC"); these do not come out right by rule
+const NAMES = { AMZN: "Amazon", COP: "ConocoPhillips", FDX: "FedEx", IBM: "IBM", JPM: "JPMorgan Chase", KO: "Coca-Cola",
+  LOW: "Lowe's", MCD: "McDonald's", NEE: "NextEra Energy", PEP: "PepsiCo", SCHW: "Charles Schwab",
+  UNH: "UnitedHealth", UPS: "United Parcel Service", NVDA: "NVIDIA", GS: "Goldman Sachs" };
 const TABS = ["chart", "figures", "sources", "reasoning"];
 
 let requestId = null;
 let busy = false;
 let companies = [];
+let topic = TOPICS[0];
+let picked = [];      // tickers, in the order they were picked
+let asked = 0;        // counts questions, so a late reply to an old one is dropped
+let timer = null;
+const figureCache = new Map();
 
 function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
@@ -52,6 +63,7 @@ async function loadCompanies() {
     const r = await fetch("/companies");
     const d = await r.json();
     $("coverage").textContent = `${d.companies.length} large US companies`;
+    renderStats(d.companies);
     renderExamples(d.examples);
     renderBuilder(d.companies);
   } catch {
@@ -65,6 +77,32 @@ function renderExamples(list) {
     b.addEventListener("click", () => { setQuestion(q); ask(q); });
     return b;
   }));
+}
+
+function renderStats(list) {
+  const filings = list.reduce((n, c) => n + c.years.length, 0);
+  $("stats").replaceChildren(...[[list.length, "companies"], [filings, "annual reports"], ["SEC", "source of every figure"]]
+    .map(([n, label]) => el("div", {}, el("dt", {}, label), el("dd", {}, String(n)))));
+  show("stats");
+}
+
+function shortName(ticker, name) {
+  if (NAMES[ticker]) return NAMES[ticker];
+  let n = name.replace(/\s*\/.*$/, "").replace(/,?\s+(inc|corp|co|company|companies|ltd|plc)\.?$/i, "").replace(/\s*&$/, "").replace(/,$/, "");
+  if (n === n.toUpperCase()) {
+    n = n.split(" ").map((w) => (w === ticker || /[&\d]/.test(w) ? w : w[0] + w.slice(1).toLowerCase())).join(" ");
+  }
+  return n.replace(" Of ", " of ");
+}
+
+async function loadFigures(tickers, metric, start, end) {
+  const key = new URLSearchParams([...tickers.map((t) => ["ticker", t]), ["metric", metric], ["start", start], ["end", end]]).toString();
+  if (!figureCache.has(key)) {
+    const r = await fetch(`/figures?${key}`);
+    if (!r.ok) throw new Error(`figures: ${r.status}`);
+    figureCache.set(key, (await r.json()).rows);
+  }
+  return figureCache.get(key);
 }
 
 function setQuestion(q) { $("question").value = q; updateCount(); }
@@ -91,44 +129,82 @@ function fillYears(select, years, fallback) {
 }
 
 function updateBuilder() {
-  const on = [...$("companies").children].filter((b) => b.getAttribute("aria-pressed") === "true").map((b) => b.value);
-  const years = sharedYears(companies.filter((c) => on.includes(c.ticker)));
-  const text = $("topic").value === "risks";
+  const years = sharedYears(companies.filter((c) => picked.includes(c.ticker)));
+  const [, wording, metric] = topic;
+  for (const b of $("companies").children) b.setAttribute("aria-pressed", picked.includes(b.value));
+  for (const b of $("topics").children) b.setAttribute("aria-pressed", b.value === wording);
+  $("picked").replaceChildren(...picked.map((t) => {
+    const b = el("button", { type: "button", class: "pick", value: t, "aria-label": `Remove ${t}` }, t, el("span", { "aria-hidden": "true" }, "×"));
+    b.addEventListener("click", () => toggle(t));
+    return b;
+  }), el("a", { class: "add", href: "#company-filter" }, "+ Add company"));
   fillYears($("from"), years, years[0]);
   fillYears($("to"), years, years.at(-1));
-  show("from-field", !text);
-  $("to-label").textContent = text ? "Fiscal year" : "To";
-  const tooMany = on.length > MAX_COMPANIES;
-  $("ask-built").disabled = !years.length || tooMany;
-  $("built").textContent = !on.length ? `Pick up to ${MAX_COMPANIES} companies to start.`
-    : tooMany ? `Pick up to ${MAX_COMPANIES} companies. You have ${on.length}.`
-    : years.length ? buildQuestion(on, $("topic").value, Number($("from").value), Number($("to").value))
-      : "These companies have no fiscal year in common here.";
+  if (Number($("from").value) > Number($("to").value)) $("from").value = $("to").value;
+  show("from-field", metric !== null);
+  const tooMany = picked.length > MAX_COMPANIES;
+  const ready = years.length > 0 && !tooMany;
+  $("ask-built").disabled = !ready;
+  $("built").textContent = !picked.length ? `Pick up to ${MAX_COMPANIES} companies to start.`
+    : tooMany ? `Pick up to ${MAX_COMPANIES} companies. You have ${picked.length}.`
+      : ready ? buildQuestion(picked, wording, Number($("from").value), Number($("to").value))
+        : "These companies have no fiscal year in common here.";
+  showLive(ready ? metric : undefined);
+}
+
+async function showLive(metric) {
+  const label = topic[0];
+  const key = $("built").textContent; // what is on screen now; a slower reply for an older choice is dropped
+  const note = (text) => { $("live-title").textContent = label; $("live").replaceChildren(el("p", { class: "muted empty" }, text)); };
+  if (metric === undefined) { note("The chart appears here once your choice works."); return; }
+  if (metric === null) { note("Risks are in the text of the filing, not in a table. Ask, and you get a summary with sources."); return; }
+  try {
+    const rows = (await loadFigures(picked, metric, $("from").value, $("to").value));
+    if ($("built").textContent !== key) return;
+    const shown = rows.filter((f) => f.metric === metric);
+    if (!shown.length) { note("Not reported under a standard tag by these companies."); return; }
+    drawChart(metric, shown, { title: $("live-title"), box: $("live"), changes: rows });
+    const without = picked.filter((t) => !shown.some((f) => f.ticker === t));
+    if (without.length) $("live").append(el("p", { class: "muted small" }, `Not reported by ${without.join(", ")}.`));
+  } catch {
+    if ($("built").textContent === key) note("The figures could not be loaded. You can still ask.");
+  }
+}
+
+function toggle(ticker) {
+  picked = picked.includes(ticker) ? picked.filter((t) => t !== ticker) : [...picked, ticker];
+  updateBuilder();
 }
 
 function filterCompanies() {
-  // picked companies stay visible, so a selection can always be undone
   const find = $("company-filter").value.trim().toLowerCase();
   let hits = 0;
   for (const b of $("companies").children) {
     const hit = `${b.value} ${b.dataset.name}`.toLowerCase().includes(find);
     hits += hit;
-    b.hidden = !hit && b.getAttribute("aria-pressed") !== "true";
+    b.hidden = !hit;
   }
   show("no-company", hits === 0);
 }
 
 function renderBuilder(list) {
   companies = list;
+  picked = START_WITH.filter((t) => list.some((c) => c.ticker === t));
   $("companies").replaceChildren(...list.map((c) => {
-    const b = el("button", { type: "button", class: "company", value: c.ticker, "data-name": c.name, "aria-pressed": "false" },
-      el("b", {}, c.ticker), el("span", {}, c.name), el("span", {}, `FY${Math.min(...c.years)}–${Math.max(...c.years)}`));
-    b.addEventListener("click", () => { b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") !== "true"); updateBuilder(); });
+    const name = shortName(c.ticker, c.name);
+    const b = el("button", { type: "button", class: "company", value: c.ticker, "data-name": `${name} ${c.name}` },
+      el("b", {}, c.ticker), el("span", {}, name));
+    if (c.years.length === 1) b.append(el("span", {}, `FY${c.years[0]} only`));
+    b.addEventListener("click", () => toggle(c.ticker));
     return b;
   }));
-  $("topic").replaceChildren(...TOPICS.map(([label, wording]) => el("option", { value: wording }, label)));
+  $("topics").replaceChildren(...TOPICS.map((t) => {
+    const b = el("button", { type: "button", class: "chip", value: t[1] }, t[0]);
+    b.addEventListener("click", () => { topic = t; updateBuilder(); });
+    return b;
+  }));
   $("company-filter").addEventListener("input", filterCompanies);
-  for (const id of ["topic", "from", "to"]) $(id).addEventListener("change", updateBuilder);
+  for (const id of ["from", "to"]) $(id).addEventListener("change", updateBuilder);
   $("ask-built").addEventListener("click", () => { const q = $("built").textContent; setQuestion(q); ask(q); });
   updateBuilder();
   show("builder");
@@ -137,14 +213,52 @@ function renderBuilder(list) {
 function reset() {
   requestId = null;
   $("progress").replaceChildren();
-  show("status", false);
+  stopWaiting();
   show("message", false);
   show("result", false);
   hideTip();
 }
 
-function showMessage(text, examples) {
-  $("message").textContent = text;
+function startWaiting() {
+  const started = Date.now();
+  const tick = () => {
+    const s = Math.floor((Date.now() - started) / 1000);
+    $("timer").textContent = `${s} s`;
+    show("slow", s >= 15);
+  };
+  $("early-title").textContent = "Preparing the evidence";
+  $("early").replaceChildren(...[88, 64, 76].map((w) => {
+    const line = el("div", { class: "skeleton", "aria-hidden": "true" });
+    line.style.width = `${w}%`;
+    return line;
+  }));
+  show("early-note", false);
+  tick();
+  timer = setInterval(tick, 1000);
+  show("status");
+}
+
+function stopWaiting() {
+  clearInterval(timer);
+  show("status", false);
+}
+
+async function showEarlyFigures(plan, turn) {
+  // reported figures need no model: show them while the answer is written and checked
+  const [metric] = plan.metrics;
+  if (plan.abstain_reason || !metric || !plan.fiscal_years.length) return;
+  try {
+    const rows = await loadFigures(plan.tickers, metric, Math.min(...plan.fiscal_years), Math.max(...plan.fiscal_years));
+    const shown = rows.filter((f) => f.metric === metric);
+    if (turn !== asked || !shown.length) return;
+    drawChart(metric, shown, { title: $("early-title"), box: $("early"), changes: rows });
+    show("early-note");
+  } catch { /* the answer brings its own figures */ }
+}
+
+function showMessage(text, examples, retry) {
+  $("message-text").textContent = text;
+  show("retry", Boolean(retry));
   show("message");
   if (examples && examples.length) renderExamples(examples);
 }
@@ -295,30 +409,37 @@ function barSpans(values) {
   return values.map((v) => ({ start: (Math.min(v, 0) - lo) / range * 100, width: Math.abs(v) / range * 100 }));
 }
 
-function drawChart(metric, rows) {
+function overallChange(rows, ticker, metric) {
+  // the server adds first-to-last after the year-on-year steps, so the last match covers the whole range
+  const c = rows.filter((f) => f.ticker === ticker && (f.metric === `${metric}_change_pct`
+    || (f.metric === `${metric}_change` && f.unit === "pp"))).at(-1);
+  if (!c) return null;
+  const n = Number(c.value);
+  const size = Math.abs(n).toLocaleString("en-US", { maximumFractionDigits: 1 });
+  return { text: `${n < 0 ? "▼" : "▲"} ${size}${c.unit === "pp" ? " pp" : "%"}`, up: n >= 0 };
+}
+
+function drawChart(metric, rows, { title, box, changes = [], jump = false }) {
   const name = pretty(metric);
-  const title = name[0].toUpperCase() + name.slice(1);
-  if (rows.length === 1) {
-    const [f] = rows;
-    $("chart-title").textContent = `${f.ticker} ${name}, FY${f.fiscal_year}`;
-    $("chart").replaceChildren(el("div", { class: "stat" }, compact(f.value, f.unit)));
-    return;
-  }
-  $("chart-title").textContent = `${title} by fiscal year`;
+  title.textContent = `${name[0].toUpperCase() + name.slice(1)} by fiscal year`;
   const spans = barSpans(rows.map((f) => Number(f.value)));
   const groups = new Map();
   rows.forEach((f, i) => {
-    if (!groups.has(f.ticker)) groups.set(f.ticker, el("div", { class: "group" }, el("h4", {}, f.ticker)));
+    if (!groups.has(f.ticker)) {
+      const change = overallChange(changes, f.ticker, metric);
+      groups.set(f.ticker, el("div", { class: "group" }, el("h4", {}, f.ticker,
+        ...(change ? [el("span", { class: change.up ? "delta up" : "delta" }, change.text)] : []))));
+    }
     const value = compact(f.value, f.unit);
     const bar = el("span", { class: Number(f.value) < 0 ? "bar neg" : "bar" });
     bar.style.width = `${spans[i].width}%`; // set through the DOM: the page's CSP blocks style attributes
     bar.style.marginLeft = `${spans[i].start}%`;
-    groups.get(f.ticker).append(el("button", { type: "button", class: "bar-row", "data-figure": f.id,
-      "data-tip": `${f.ticker} ${name}, FY${f.fiscal_year}: ${formatValue(f.value, f.unit)}`,
-      "aria-label": `${f.ticker} FY${f.fiscal_year}: ${value}. Show in figures` },
+    const tip = { class: "bar-row", "data-tip": `${f.ticker} ${name}, FY${f.fiscal_year}: ${formatValue(f.value, f.unit)}` };
+    groups.get(f.ticker).append(el(jump ? "button" : "div", jump ? { ...tip, type: "button", "data-figure": f.id,
+      "aria-label": `${f.ticker} FY${f.fiscal_year}: ${value}. Show in figures` } : tip,
     el("span", { class: "year" }, `FY${f.fiscal_year}`), el("span", { class: "track" }, bar, el("span", { class: "value" }, value))));
   });
-  $("chart").replaceChildren(...groups.values());
+  box.replaceChildren(...groups.values());
 }
 
 function renderChart(rows, planned) {
@@ -332,12 +453,30 @@ function renderChart(rows, planned) {
   });
   function pick(metric) {
     buttons.forEach((b, i) => b.setAttribute("aria-pressed", order[i] === metric));
-    drawChart(metric, metrics.get(metric));
+    drawChart(metric, metrics.get(metric), { title: $("chart-title"), box: $("chart"), changes: rows, jump: true });
   }
   $("metrics").replaceChildren(...buttons);
   show("metrics", order.length > 1);
   if (order.length) pick(order[0]);
-  return order.length > 0;
+  return order.some((m) => metrics.get(m).length > 1); // one figure is a tile, not a chart
+}
+
+function renderTiles(rows, planned) {
+  // the newest value of what was asked about, one tile per company
+  const metrics = chartable(rows);
+  const metric = planned.find((m) => metrics.has(m));
+  const latest = new Map();
+  for (const f of metrics.get(metric) || []) {
+    if (!latest.has(f.ticker) || f.fiscal_year > latest.get(f.ticker).fiscal_year) latest.set(f.ticker, f);
+  }
+  $("tiles").replaceChildren(...[...latest.values()].map((f) => {
+    const change = overallChange(rows, f.ticker, metric);
+    return el("li", { class: "tile", "data-tip": formatValue(f.value, f.unit) },
+      el("span", { class: "muted small" }, `${f.ticker} · ${pretty(metric)} · FY${f.fiscal_year}`),
+      el("b", {}, compact(f.value, f.unit)),
+      ...(change ? [el("span", { class: change.up ? "delta up" : "delta" }, change.text)] : []));
+  }));
+  show("tiles", latest.size > 0);
 }
 
 // --- tabs, jumps from a marker or bar to its evidence, tooltip ---
@@ -428,6 +567,8 @@ function renderAnswer(e, nodes, question) {
   renderFigures(figures);
   renderCitations(citations);
   renderReasoning(a, nodes, e.cached);
+  renderTiles(a.abstained ? [] : figures, a.plan?.metrics || []);
+  $("copy").textContent = "Copy answer";
   const has = { chart: renderChart(figures, a.plan?.metrics || []), figures: figures.length, sources: citations.length, reasoning: true };
   for (const t of TABS) show(`tab-${t}`, Boolean(has[t]));
   $("tab-figures").textContent = `Figures (${figures.length})`;
@@ -435,7 +576,7 @@ function renderAnswer(e, nodes, question) {
   selectTab(TABS.find((t) => has[t]));
   document.querySelectorAll("#feedback button").forEach((b) => { b.disabled = false; });
   show("feedback-done", false);
-  show("status", false); // the steps stay readable under "Steps"
+  stopWaiting(); // the steps stay readable under "Steps"
   show("result");
 }
 
@@ -446,19 +587,23 @@ function messageFor(status, body) {
 }
 
 function handle(e, nodes, question) {
-  if (e.type === "node") { nodes.push(e); addStep(e); }
+  if (e.type === "node") {
+    nodes.push(e);
+    addStep(e);
+    if (e.node === "plan") showEarlyFigures(e.plan, asked);
+  }
   else if (e.type === "answer") renderAnswer(e, nodes, question);
-  else if (e.type === "error") showMessage(e.detail);
+  else if (e.type === "error") { stopWaiting(); showMessage(e.detail, null, true); }
 }
 
 async function ask(question) {
   question = question.trim();
   if (busy || !question) return;
   busy = true;
+  asked += 1;
   reset();
   $("ask-btn").disabled = true;
-  $("ask-btn").textContent = "Answering…";
-  show("status");
+  startWaiting();
   setRunning(RUNNING.start);
   $("output").scrollIntoView();
   const nodes = [];
@@ -468,6 +613,7 @@ async function ask(question) {
     });
     if (!r.ok) {
       const body = await r.json().catch(() => null);
+      stopWaiting();
       showMessage(messageFor(r.status, body), body && body.examples);
       return;
     }
@@ -487,13 +633,21 @@ async function ask(question) {
       }
     }
   } catch {
-    showMessage("Could not reach the server. Please try again.");
+    showMessage("Could not reach the server. Please try again.", null, true);
   } finally {
     busy = false;
-    setRunning(null);
-    show("status", $("progress").childElementCount > 0 && $("result").hidden);
+    stopWaiting();
     $("ask-btn").disabled = false;
-    $("ask-btn").textContent = "Ask";
+  }
+}
+
+async function copyAnswer() {
+  const plain = [$("asked").textContent, $("answer").innerText, location.origin].join("\n\n");
+  try {
+    await navigator.clipboard.writeText(plain);
+    $("copy").textContent = "Copied";
+  } catch {
+    $("copy").textContent = "Copy failed";
   }
 }
 
@@ -514,6 +668,13 @@ document.addEventListener("DOMContentLoaded", () => {
   $("question").addEventListener("input", updateCount);
   $("question").addEventListener("keydown", (ev) => {
     if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); ask($("question").value); }
+  });
+  $("retry").addEventListener("click", () => ask($("question").value));
+  $("copy").addEventListener("click", copyAnswer);
+  document.addEventListener("keydown", (ev) => { // "/" jumps to the question box, as on many search pages
+    if (ev.key !== "/" || ev.metaKey || ev.ctrlKey || ev.target.closest("input, textarea, select")) return;
+    ev.preventDefault();
+    $("question").focus();
   });
   $("feedback").addEventListener("click", (ev) => {
     const b = ev.target.closest("button[data-rating]");

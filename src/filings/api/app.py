@@ -9,9 +9,9 @@ import time
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Iterator, Literal
+from typing import Annotated, Iterator, Literal
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -122,6 +122,14 @@ def create_app(service: AskService | None = None) -> FastAPI:
     def companies(request: Request):
         svc = request.app.state.service
         return {"companies": svc.catalog(), "examples": svc.examples}
+
+    @app.get("/figures")
+    def figures(request: Request, ticker: Annotated[list[str], Query(max_length=10)], metric: str, start: int = 0,
+                end: int = 9999):
+        rows = request.app.state.service.figures(ticker, metric, start, end)
+        if rows is None:
+            raise HTTPException(422, "unknown company or metric, or too many companies")
+        return {"rows": rows}
 
     @app.post("/ask")
     def ask(body: AskIn, request: Request):

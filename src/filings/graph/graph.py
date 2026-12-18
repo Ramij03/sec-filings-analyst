@@ -161,8 +161,7 @@ def _answer(s: GraphState, usage: UsageMetadataCallbackHandler, started: float) 
         output_tokens=sum(u.get("output_tokens", 0) for u in tokens.values()),
         latency_ms=int((time.monotonic() - started) * 1000),
         plan=s["plan"].model_dump(), verified=s["verified"],
-        metrics_table=[{"id": f.id, "ticker": f.ticker, "metric": f.metric, "fiscal_year": f.fiscal_year,
-                        "value": str(f.value), "unit": f.unit, "snippet": f.snippet} for f in facts],
+        metrics_table=[f.row() for f in facts],
         models=sorted(tokens), issues=list(s.get("issues") or []), notes=list(s.get("notes") or []))
 
 

@@ -67,11 +67,10 @@ def test_section_hint_survives_stub_section(seeded_db):
     seven = [h for (h,) in seeded_db.execute(
         "select content_hash from chunks join filings using (accession) join companies using (cik) "
         "where ticker = 'AAPL' and section = '7' order by content_hash")]
-    years = [y for (y,) in seeded_db.execute("select distinct fiscal_year from filings where fiscal_year is not null")]
     assert len(seven) >= 2
     seeded_db.execute("update chunks set section = '15' where content_hash = any(%s)", (seven[1:],))
     seeded_db.execute("update chunks set text = 'See Item 15.' where content_hash = %s", (seven[0],))
-    p = plan(["AAPL"], sections=["7"], fiscal_years=years)
+    p = plan(["AAPL"], sections=["7"], fiscal_years=[2023, 2024])
     hits = retrieve_text("MDNA results", p, seeded_db, EMB, None, GraphConfig(k=5))
     assert len(hits) == 5 and "15" in {h.section for h in hits}
 

@@ -10,13 +10,13 @@ from filings.ingest.edgar_client import FilingRef
 # canonical metric -> (unit, us-gaap tags in priority order). First tag with any qualifying value wins.
 METRICS: dict[str, tuple[str, list[str]]] = {
     "revenue": ("USD", ["Revenues",  # total line; contract revenue can exclude e.g. Walmart's membership income
-                        "RevenueFromContractWithCustomerExcludingAssessedTax",
-                        "SalesRevenueNet", "RevenuesNetOfInterestExpense",
+                        "RevenuesNetOfInterestExpense", "RegulatedAndUnregulatedOperatingRevenue",  # totals too
+                        "RevenueFromContractWithCustomerExcludingAssessedTax", "SalesRevenueNet",
                         "RevenueFromContractWithCustomerIncludingAssessedTax"]),
     "cost_of_revenue": ("USD", ["CostOfRevenue", "CostOfGoodsAndServicesSold"]),
     "gross_profit": ("USD", ["GrossProfit"]),
     "operating_income": ("USD", ["OperatingIncomeLoss"]),
-    "net_income": ("USD", ["NetIncomeLoss", "ProfitLoss"]),
+    "net_income": ("USD", ["NetIncomeLoss", "ProfitLoss", "NetIncomeLossAvailableToCommonStockholdersBasic"]),
     "eps_diluted": ("USD/shares", ["EarningsPerShareDiluted"]),
     "r_and_d": ("USD", ["ResearchAndDevelopmentExpense"]),
     "sga": ("USD", ["SellingGeneralAndAdministrativeExpense"]),
@@ -68,20 +68,24 @@ def align_fiscal_years(fy_map: dict[date, int], texts: dict[date, str]) -> dict[
     def base(end: date) -> int:
         return (end - timedelta(days=7)).year  # 52/53-week years may end in the first days of January
 
-    if len(fy_map) != 1 and len({base(end) - fy for end, fy in fy_map.items()}) < 2:
-        return fy_map
-    votes = [sum(len(re.findall(rf"fiscal\s+(?:year\s+)?{base(end) - back}\b", unescape(texts.get(end, "")), re.IGNORECASE))
-                 for end in fy_map) for back in (0, 1)]
-    if len(fy_map) == 1 and not any(votes):
-        return fy_map
-    # every filing also discusses the prior year, so the end year needs only half its mentions (CrowdStrike 107:108,
-    # Home Depot, which names years by their start, 24:632)
-    back = int(votes[0] < votes[1] / 2)
-    return {end: base(end) - back for end in fy_map}
+    offsets = {base(end) - fy for end, fy in fy_map.items()}
+    if not offsets:
+        return {}
+    votes = [sum(len(re.findall(rf"fiscal\s+(?:year\s+)?{base(end) - back}\b", unescape(texts.get(end, "")),
+                                re.IGNORECASE)) for end in fy_map) for back in (0, 1)]
+    if len(offsets) == 1 and (len(fy_map) > 1 or not any(votes)):
+        back = offsets.pop()
+    else:
+        # every filing also discusses the prior year, so the end year needs only half its mentions (CrowdStrike 107:108,
+        # Home Depot, which names years by their start, 24:632)
+        back = int(votes[0] < votes[1] / 2)
+    return {end: base(end) - back for end in fy_map.keys() | texts.keys()}  # also a filing the SEC gave no label
 
 
-# Wider definitions (minority owners' share, sales taxes): where they differ from a usual tag, they only fill its gaps.
-LAST_RESORT = {"ProfitLoss", "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest",
+# Other definitions (minority owners' share, after preferred dividends, sales taxes): where they differ from a usual
+# tag, they only fill its gaps.
+LAST_RESORT = {"ProfitLoss", "NetIncomeLossAvailableToCommonStockholdersBasic",
+               "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest",
                "RevenueFromContractWithCustomerIncludingAssessedTax"}
 
 

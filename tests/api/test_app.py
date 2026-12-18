@@ -300,3 +300,19 @@ def test_companies_shows_newly_ingested_data_before_anyone_asks(seeded_db, pool)
                       " url from filings limit 1")
     seeded_db.commit()
     assert "MSFT" in {x["ticker"] for x in c.get("/companies").json()["companies"]}
+
+
+def test_figures_are_exact_and_need_no_model(seeded_db, pool):
+    svc, _ = make_service(seeded_db, pool)
+    c = client_for(svc)
+    rows = c.get("/figures?ticker=AAPL&ticker=JPM&metric=net_margin&start=2023&end=2024").json()["rows"]
+    margins = [(r["ticker"], r["fiscal_year"]) for r in rows if r["metric"] == "net_margin"]
+    assert margins == [("AAPL", 2023), ("AAPL", 2024), ("JPM", 2023), ("JPM", 2024)]
+    assert {"net_income", "revenue"} <= {r["metric"] for r in rows} and svc.budget.in_flight == 0
+
+
+@pytest.mark.parametrize("query", ["ticker=ZZZZ&metric=revenue", "ticker=AAPL&metric=nonsense", "metric=revenue",
+                                   "&".join(["ticker=AAPL"] * 6) + "&metric=revenue"])
+def test_figures_rejects_what_it_does_not_cover(seeded_db, pool, query):
+    svc, _ = make_service(seeded_db, pool)
+    assert client_for(svc).get(f"/figures?{query}").status_code == 422
