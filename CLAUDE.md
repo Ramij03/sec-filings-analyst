@@ -19,7 +19,7 @@ uv run python -m evals.run_eval --system graph --subset smoke --resume   # real 
 ## Layout (`src/filings`)
 
 - `ingest/` EDGAR client, XBRL facts, 10-K section chunking, embeddings
-- `retrieval/` vector + full-text hybrid search (RRF), reranker (local or Cohere)
+- `retrieval/` vector + BM25 hybrid search (RRF), reranker (local or Cohere)
 - `graph/` LangGraph pipeline plan → fetch_metrics / retrieve_text → generate → verify → respond
 - `api/` FastAPI (`/ask` SSE, `/feedback`, `/companies`, `/health`), rate limit + spend cap, static web page
 - `db/` migrations and SQL; `baseline/` the naive RAG the graph is measured against; `evals/` golden set + scoring

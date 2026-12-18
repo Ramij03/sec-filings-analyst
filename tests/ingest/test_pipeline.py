@@ -119,3 +119,15 @@ def test_reingest_removes_facts_stored_under_a_wrong_year(db):
     db.execute("update facts set fiscal_year = 1999 where fiscal_year = 2024")  # as if the year had been mislabelled
     ingest(["AAPL"], 3, FakeEdgar(), FakeEmbedder(), db)
     assert db.execute("select count(*), count(*) filter (where fiscal_year = 1999) from facts").fetchone() == (before, 0)
+
+
+def test_chunks_are_embedded_with_their_company_year_and_section(db):
+    class Recorder(FakeEmbedder):
+        seen = []
+
+        def embed(self, texts):
+            self.seen += texts
+            return super().embed(texts)
+    ingest(["AAPL"], 1, FakeEdgar(), Recorder(), db)
+    assert any(t.startswith("Apple Inc., fiscal 2024 10-K, Item 1A Risk factors\n") for t in Recorder.seen)
+    assert not db.execute("select 1 from chunks where text like '%fiscal 2024 10-K, Item%'").fetchall()  # stored as filed

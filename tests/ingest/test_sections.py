@@ -77,3 +77,20 @@ def test_filing_without_item_headings_keeps_its_text():
     with_index = split_items(body + "<p>Item 7. Management's Discussion</p><p>Pages 20-40</p>")
     assert [s.item for s in with_index] == ["", "7"] and "demand for chips" in with_index[0].text
     assert "" not in {s.item for s in split_items(HTML)}  # a normal filing's cover page is still skipped
+
+
+def test_table_rows_stay_on_one_line():
+    html = """<p>Item 7. Management's Discussion</p><p>Net sales by region:</p>
+      <table><tr><td></td><td>2026</td><td>Change</td><td>2025</td></tr>
+      <tr><td><div>Japan</div></td><td>$</td><td>30,908</td><td></td><td>8</td><td>%</td><td>$</td><td>(28,703</td><td>)</td></tr></table>
+      <table><tr><td>•</td><td>Demand for phones may fall.</td></tr></table>
+      <table><tr><td>Long prose in a layout table. """ + "word " * 80 + """</td><td>Right column</td></tr></table>"""
+    text = split_items(html)[0].text
+    assert "Net sales by region:\n2026 | Change | 2025\nJapan | $30,908 | 8% | $(28,703)" in text
+    assert "• Demand for phones may fall." in text
+    assert "word\nRight column" in text  # prose laid out in columns is not a data row
+
+
+def test_item_heading_laid_out_as_a_table_is_still_a_heading():
+    html = "<table><tr><td>Item 7.</td><td>Management's Discussion</td></tr></table><p>Sales grew.</p>"
+    assert [(s.item, s.title, s.text) for s in split_items(html)] == [("7", "Management's Discussion", "Sales grew.")]

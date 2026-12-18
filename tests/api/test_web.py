@@ -58,6 +58,10 @@ def test_question_builder_and_chart_logic():
     script = (STATIC / "app.js").read_text() + """
     const fact = (metric, value) => ({ metric, value, unit: "USD" });
     console.log(JSON.stringify({
+      names: [["BAC", "BANK OF AMERICA CORP /DE/"], ["IBM", "INTERNATIONAL BUSINESS MACHINES CORP"], ["T", "AT&T INC."],
+        ["TJX", "TJX COMPANIES INC /DE/"], ["MMM", "3M CO"], ["LLY", "ELI LILLY & Co"]].map(([t, n]) => shortName(t, n)),
+      change_up: overallChange([{ ticker: "A", metric: "revenue_change_pct", value: "5", unit: "%" },
+        { ticker: "A", metric: "revenue_change_pct", value: "-12.34", unit: "%" }], "A", "revenue"),
       years: sharedYears([{ years: [2024, 2025, 2026] }, { years: [2023, 2024, 2025] }]),
       none: sharedYears([{ years: [2023] }, { years: [2026] }]),
       change: buildQuestion(["NVDA"], "revenue", 2024, 2025),
@@ -69,6 +73,8 @@ def test_question_builder_and_chart_logic():
     run = subprocess.run(["node", "-e", "const document = { addEventListener() {} };" + script],
                          capture_output=True, text=True, check=True)
     out = json.loads(run.stdout)
+    assert out["names"] == ["Bank of America", "IBM", "AT&T", "TJX Companies", "3M", "Eli Lilly"]
+    assert out["change_up"] == {"text": "\u25bc 12.3%", "up": False}  # the last one covers the whole range
     assert out["years"] == [2024, 2025] and out["none"] == []
     assert out["change"] == "How did NVDA revenue change from fiscal 2024 to fiscal 2025?"
     assert out["compare"] == "Compare AAPL, MSFT and NVDA net income in fiscal 2025."

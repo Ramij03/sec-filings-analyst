@@ -49,14 +49,15 @@ def _ingest_ticker(ticker: str, years: int, client: EdgarClient, embedder: Embed
 
     n_chunks = 0
     for ref in filings:
-        chunks = chunk_sections(split_items(docs[ref.accession]), ref.accession)
+        chunks = chunk_sections(split_items(docs[ref.accession]), ref.accession,
+                                f"{name}, fiscal {fy_map.get(ref.period_end, ref.period_end.year)} 10-K")
         hashes = [c.content_hash for c in chunks]
         queries.delete_stale_chunks(conn, ref.accession, hashes, embedder.name)
         known = queries.existing_chunk_hashes(conn, hashes)
         new = [c for c in chunks if c.content_hash not in known]
         if new:
-            n_chunks += queries.insert_chunks(conn, ref.accession, new, embedder.embed([c.text for c in new]),
-                                              embedder.name)
+            vectors = embedder.embed([f"{c.context}\n{c.text}" for c in new])
+            n_chunks += queries.insert_chunks(conn, ref.accession, new, vectors, embedder.name)
     unmapped = [r.accession for r in filings if r.period_end not in fy_map]
     if unmapped:
         warnings.append(f"no XBRL fiscal year for filings {unmapped}: their facts are skipped")

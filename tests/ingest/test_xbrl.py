@@ -165,3 +165,25 @@ def test_profit_including_minority_interests_never_replaces_the_shareholders_fig
     gaap["NetIncomeLoss"]["units"]["USD"] = [e for e in usd if e["end"] != "2023-09-30"]
     got, _ = extract_annual_facts(facts, CIK, fiscal_year_map(facts, FILINGS))
     assert {f.fiscal_year: f.xbrl_tag for f in got if f.metric == "net_income"} == {2023: "ProfitLoss", 2024: tag_2024}
+
+
+@pytest.mark.parametrize("total, partial", [
+    ("RevenuesNetOfInterestExpense", "RevenueFromContractWithCustomerExcludingAssessedTax"),             # American Express
+    ("RegulatedAndUnregulatedOperatingRevenue", "RevenueFromContractWithCustomerIncludingAssessedTax")])  # NextEra
+def test_total_revenue_beats_the_contract_part_of_it(sample, total, partial):
+    facts = copy.deepcopy(sample.facts)
+    gaap = facts["facts"]["us-gaap"]
+    usd = gaap.pop("RevenueFromContractWithCustomerExcludingAssessedTax")["units"]["USD"]
+    gaap[partial] = {"units": {"USD": usd}}
+    gaap[total] = {"units": {"USD": [{**e, "val": e["val"] * 2} for e in usd]}}
+    got, _ = extract_annual_facts(facts, CIK, fiscal_year_map(facts, FILINGS))
+    assert {f.xbrl_tag for f in got if f.metric == "revenue"} == {total}
+
+
+def test_a_filing_without_an_sec_label_follows_the_company_s_other_years():  # S&P Global's 2024 10-K
+    ends = {date(y, 12, 31): "" for y in (2023, 2024, 2025)}
+    assert align_fiscal_years({date(2023, 12, 31): 2023, date(2025, 12, 31): 2025}, ends)[date(2024, 12, 31)] == 2024
+    retailer = {date(2025, 2, 1): "", date(2026, 1, 31): ""}
+    assert align_fiscal_years({date(2026, 1, 31): 2025}, {**retailer, date(2026, 1, 31): "fiscal 2025"}) == {
+        date(2025, 2, 1): 2024, date(2026, 1, 31): 2025}
+    assert align_fiscal_years({}, ends) == {}  # nothing to go by

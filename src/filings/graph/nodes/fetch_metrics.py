@@ -23,6 +23,11 @@ class CitedFact:
     ref: str                 # "{ticker}|{metric}|{year}" or "computed|..."
     tag: str = ""            # XBRL tag of a reported value; empty for computed ones
 
+    def row(self) -> dict:
+        """What the page's tables and charts read."""
+        return {"id": self.id, "ticker": self.ticker, "metric": self.metric, "fiscal_year": self.fiscal_year,
+                "value": str(self.value), "unit": self.unit, "snippet": self.snippet}
+
 
 @dataclass(frozen=True)
 class FactBundle:
