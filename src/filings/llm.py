@@ -1,3 +1,5 @@
+"""One chat model per role, named in .env. The provider follows the name: gemini-* (Google), claude-* (Anthropic),
+anything else OpenAI. Switching provider = set CHAT_MODEL / JUDGE_MODEL and that provider's API key."""
 import os
 import time
 
@@ -12,14 +14,14 @@ from filings.config import Settings
 
 TIMEOUT_S = 60
 RETRIES = 3
+MAX_LLM_CALLS = 5  # per question at most: plan, draft, judge, redraft, judge
 
 
 def _one(model: str, max_tokens: int | None = None, timeout: float = TIMEOUT_S, retries: int = RETRIES) -> BaseChatModel:
     """max_tokens caps each reply (serving's per-request token budget); None keeps the provider default."""
     cap = {} if max_tokens is None else {"max_tokens": max_tokens}
     if model.startswith("gemini"):
-        # max_retries<=1: when a free-tier quota is hit, fall through to the next model instead of waiting.
-        return ChatGoogleGenerativeAI(model=model, temperature=0, timeout=timeout, max_retries=min(retries, 1),
+        return ChatGoogleGenerativeAI(model=model, temperature=0, timeout=timeout, max_retries=retries,
                                       google_api_key=os.environ.get("GEMINI_API_KEY"),
                                       **({} if max_tokens is None else {"max_output_tokens": max_tokens}))
     if model.startswith("claude"):
@@ -29,13 +31,8 @@ def _one(model: str, max_tokens: int | None = None, timeout: float = TIMEOUT_S, 
     return ChatOpenAI(model=model, temperature=0, reasoning_effort="none", timeout=timeout, max_retries=retries, **cap)
 
 
-def with_fallbacks(models: list[BaseChatModel]) -> Runnable:
-    """First model answers; on any error (quota, outage) the next one in the list tries."""
-    return models[0] if len(models) == 1 else models[0].with_fallbacks(models[1:])
-
-
 def patient(llm: Runnable, retries: int = 6, wait_s: float = 30, sleep=time.sleep) -> Runnable:
-    """When every model in the chain is out of quota, wait for the per-minute window and try again."""
+    """Evals only: when the free-tier per-minute quota is hit, wait for the window and try again."""
     def call(inp, config=None):
         for attempt in range(retries):
             try:
@@ -48,21 +45,17 @@ def patient(llm: Runnable, retries: int = 6, wait_s: float = 30, sleep=time.slee
     return RunnableLambda(call)
 
 
-def _names(models: str) -> list[str]:
-    """Model settings may list several models, comma-separated, in fallback order."""
-    return [m.strip() for m in models.split(",") if m.strip()]
+def serving_call_timeout(settings: Settings) -> float:
+    """Each call's share of the request deadline, so the most calls a question makes still fit inside it."""
+    return max(5.0, settings.request_timeout_s / MAX_LLM_CALLS)
 
 
-def _chain(models: str, settings: Settings, serving: bool = False) -> list[BaseChatModel]:
-    """Serving: capped replies, a third of the request deadline per call and no retries (the fallback chain is the
-    retry), so a slow provider cannot hold a request slot long after the user saw a timeout."""
-    kw = dict(max_tokens=settings.max_output_tokens, timeout=max(5.0, settings.request_timeout_s / 3), retries=0) \
-        if serving else {}
-    return [_one(m, **kw) for m in _names(models)]
-
-
-def build_chain(settings: Settings, serving: bool = False) -> Runnable:
-    return with_fallbacks(_chain(settings.chat_model, settings, serving))
+def _model(name: str, settings: Settings, serving: bool) -> BaseChatModel:
+    """Serving: capped replies, a deadline share per call and no retries, so a slow provider cannot hold a request
+    slot long after the user saw a timeout."""
+    if serving:
+        return _one(name, max_tokens=settings.max_output_tokens, timeout=serving_call_timeout(settings), retries=0)
+    return _one(name)
 
 
 def _maybe_patient(llm: Runnable, serving: bool) -> Runnable:
@@ -71,19 +64,15 @@ def _maybe_patient(llm: Runnable, serving: bool) -> Runnable:
 
 
 def chat_model(settings: Settings, serving: bool = False) -> Runnable:
-    return _maybe_patient(build_chain(settings, serving), serving)
+    return _maybe_patient(_model(settings.chat_model, settings, serving), serving)
 
 
 def judge_model(settings: Settings, serving: bool = False) -> Runnable:
-    """A separate chain so the judge need not be the model whose answers it grades."""
-    return _maybe_patient(with_fallbacks(_chain(settings.judge_model or settings.chat_model, settings, serving)), serving)
+    """Its own setting, so the judge need not be the model whose answers it grades."""
+    return _maybe_patient(_model(settings.judge_model or settings.chat_model, settings, serving), serving)
 
 
 def structured_model(settings: Settings, schema: type[BaseModel], serving: bool = False) -> Runnable:
-    """Chat chain whose output is {"raw": AIMessage, "parsed": schema | None, "parsing_error": ...}.
-
-    Structured output is applied per model, before the fallbacks: the patient() wrapper has no
-    with_structured_output, and include_raw keeps token usage and the served model name.
-    """
-    return _maybe_patient(with_fallbacks([m.with_structured_output(schema, include_raw=True)
-                                          for m in _chain(settings.chat_model, settings, serving)]), serving)
+    """Output is {"raw": AIMessage, "parsed": schema | None, "parsing_error": ...}; include_raw keeps token usage."""
+    return _maybe_patient(_model(settings.chat_model, settings, serving).with_structured_output(schema, include_raw=True),
+                          serving)

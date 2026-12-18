@@ -138,7 +138,10 @@ function renderAnswerText(text) {
 }
 
 function badgeFor(a) {
-  if (!a.abstained) return a.verified ? ["Verified", "ok"] : ["Not checked", ""];
+  if (!a.abstained) {
+    if (!a.verified) return ["Not checked", ""];
+    return (a.notes || []).length ? ["Numbers checked; claim check unavailable", "warn"] : ["Verified", "ok"];
+  }
   return a.verified === false ? ["Could not verify", "warn"] : ["Declined", ""];
 }
 
@@ -181,7 +184,7 @@ function renderReasoning(a, nodes, cached) {
     const sections = [...new Set(search.chunks.map((c) => `${c.ticker} FY${c.fiscal_year} Item ${c.section}`))];
     rows.push(...reasoningRow("Text searched", sections.join("; ") || "nothing found"));
   }
-  const issues = a.issues || [];
+  const issues = [...(a.issues || []), ...(a.notes || [])];
   rows.push(...reasoningRow("Verification", a.verified === null ? "not run"
     : issues.length ? el("ul", {}, ...issues.map((i) => el("li", {}, i))) : "every number and citation supported"));
   if (nodes.length) {

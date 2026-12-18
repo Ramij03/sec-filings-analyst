@@ -47,3 +47,9 @@ def test_generate_reads_reply_text():
 def test_grouped_citation_markers_are_parsed():
     cits = parse_citations("Up [F1, F2] and [C1,C2].", bundle(fact("F1"), fact("F2")), [chunk(1), chunk(2)])
     assert [c.id for c in cits] == ["F1", "F2", "C1", "C2"]
+
+
+def test_not_comparable_changes_are_told_to_the_model():
+    from filings.graph.nodes.fetch_metrics import FactBundle
+    msgs = build_messages("q", FactBundle([], [], ["ACME revenue FY2023 and FY2024 use different tags"]), [])
+    assert "Not comparable: ACME revenue FY2023 and FY2024 use different tags" in msgs[1].content

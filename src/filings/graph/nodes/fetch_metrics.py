@@ -1,5 +1,5 @@
 """fetch_metrics: exact figures from the facts table; changes and margins computed here, never by the LLM."""
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import ROUND_HALF_UP, Decimal
 
 import psycopg
@@ -21,28 +21,37 @@ class CitedFact:
     snippet: str             # what the generator and the judge read
     filing_url: str
     ref: str                 # "{ticker}|{metric}|{year}" or "computed|..."
+    tag: str = ""            # XBRL tag of a reported value; empty for computed ones
 
 
 @dataclass(frozen=True)
 class FactBundle:
     facts: list[CitedFact]
     missing: list[tuple[str, str, int]]   # requested (ticker, metric, year) with no value
+    notes: list[str] = field(default_factory=list)  # what could not be computed, and why
 
 
 def _pct(x: Decimal) -> Decimal:
     return (x * 100).quantize(TWO_DP, rounding=ROUND_HALF_UP)
 
 
+def _later_filing(r: FactRow) -> str:
+    if r.reported_in_fy and r.reported_in_fy != r.fiscal_year:
+        return f", as reported in the FY{r.reported_in_fy} 10-K (may restate the original)"
+    return ""
+
+
 def cite(rows: list[FactRow]) -> list[CitedFact]:
     return [CitedFact(f"F{i}", r.ticker, r.metric, r.fiscal_year, r.value, r.unit,
                       f"{r.ticker} {r.metric} FY{r.fiscal_year} (period ended {r.period_end.isoformat()}) = "
-                      f"{r.value:,} {r.unit} [{r.xbrl_tag}, 10-K {r.accession}]",
-                      r.filing_url, f"{r.ticker}|{r.metric}|{r.fiscal_year}")
+                      f"{r.value:,} {r.unit} [{r.xbrl_tag}, 10-K {r.accession}]{_later_filing(r)}",
+                      r.filing_url, f"{r.ticker}|{r.metric}|{r.fiscal_year}", r.xbrl_tag)
             for i, r in enumerate(rows, 1)]
 
 
-def derive(facts: list[CitedFact], plan: QueryPlan) -> list[CitedFact]:
-    """Margins for requested ratio metrics, then changes between planned years; ids continue after `facts`."""
+def derive(facts: list[CitedFact], plan: QueryPlan, notes: list[str] | None = None) -> list[CitedFact]:
+    """Margins for requested ratio metrics, then changes between planned years; ids continue after `facts`.
+    No change across two XBRL tags (different definitions): `notes` says why instead."""
     by_key = {(f.ticker, f.metric, f.fiscal_year): f for f in facts}
     out: list[CitedFact] = []
 
@@ -72,6 +81,11 @@ def derive(facts: list[CitedFact], plan: QueryPlan) -> list[CitedFact]:
                 a, b = by_key.get((t, m, y0)), by_key.get((t, m, y1))
                 if not (a and b):
                     continue
+                if a.tag and b.tag and a.tag != b.tag:
+                    if notes is not None:
+                        notes.append(f"{t} {m} FY{y0} and FY{y1} are reported under different XBRL tags "
+                                     f"({a.tag}, {b.tag}): no change computed")
+                    continue
                 label, src = f"{t} {m} change FY{y0}→FY{y1}", f"computed from {a.id} and {b.id}"
                 if a.unit == "%":  # change of a ratio is in percentage points
                     d = b.value - a.value
@@ -90,8 +104,8 @@ def derive(facts: list[CitedFact], plan: QueryPlan) -> list[CitedFact]:
 
 def fetch_metrics(plan: QueryPlan, conn: psycopg.Connection) -> FactBundle:
     base = list(dict.fromkeys(c for m in plan.metrics for c in (DERIVED.get(m) or (m,))))
-    raw = cite(get_facts(conn, plan.tickers, plan.fiscal_years, base))
-    facts = raw + derive(raw, plan)
+    raw, notes = cite(get_facts(conn, plan.tickers, plan.fiscal_years, base)), []
+    facts = raw + derive(raw, plan, notes)
     have = {(f.ticker, f.metric, f.fiscal_year) for f in facts}
     missing = [(t, m, y) for t in plan.tickers for m in plan.metrics for y in plan.fiscal_years if (t, m, y) not in have]
-    return FactBundle(facts, missing)
+    return FactBundle(facts, missing, notes)

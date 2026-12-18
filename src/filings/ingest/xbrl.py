@@ -70,7 +70,9 @@ def _qualifies(e: dict, fy_map: dict[date, int]) -> bool:
 
 
 def extract_annual_facts(company_facts: dict, cik: str, fy_map: dict[date, int]) -> tuple[list[Fact], list[str]]:
-    """Return (facts, gaps). Tags are chosen per year (companies switch tags over time).
+    """Return (facts, gaps). One tag per metric where possible: the tag covering the most years wins (ties: priority
+    order), so changes compare like with like; a year it lacks is filled from the next tag that has it (fetch_metrics
+    then refuses to compute a change across the two tags).
 
     Gaps: "metric" when no year has a value, "metric FY2023" when only that year is missing.
     Restatements: the latest filed value wins.
@@ -78,16 +80,18 @@ def extract_annual_facts(company_facts: dict, cik: str, fy_map: dict[date, int])
     tags = companyfacts_tags(company_facts)
     facts, gaps = [], []
     for metric, (unit, candidates) in METRICS.items():
-        found: dict[date, tuple[str, dict]] = {}
-        for tag in candidates:  # priority order: a year keeps the first tag that has it
+        by_tag: dict[str, dict[date, dict]] = {}
+        for tag in candidates:
             for e in tags.get(tag, {}).get("units", {}).get(unit, []):
                 if not _qualifies(e, fy_map):
                     continue
-                end = date.fromisoformat(e["end"])
-                if end in found and found[end][0] != tag:
-                    continue
-                if end not in found or e["filed"] > found[end][1]["filed"]:
-                    found[end] = (tag, e)
+                end, seen = date.fromisoformat(e["end"]), by_tag.setdefault(tag, {})
+                if end not in seen or e["filed"] > seen[end]["filed"]:
+                    seen[end] = e
+        found: dict[date, tuple[str, dict]] = {}
+        for tag in sorted(by_tag, key=lambda t: (-len(by_tag[t]), candidates.index(t))):
+            for end, e in by_tag[tag].items():
+                found.setdefault(end, (tag, e))
         if not found:
             gaps.append(metric)
             continue

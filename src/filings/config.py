@@ -36,6 +36,9 @@ def load_settings() -> Settings:
     for name in ("DATABASE_URL", "CHAT_MODEL", "EMBEDDING_MODEL", "RERANK_MODEL"):  # no model is hard-coded
         if not env.get(name):
             raise RuntimeError(f"{name} is not set (see .env.example)")
+    for name in ("CHAT_MODEL", "JUDGE_MODEL"):
+        if "," in env.get(name, ""):
+            raise RuntimeError(f"{name} names one model (fallback chains were removed); keep a single model name")
     return Settings(
         database_url=env["DATABASE_URL"],
         test_database_url=env.get("TEST_DATABASE_URL", ""),

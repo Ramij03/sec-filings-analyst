@@ -2,7 +2,8 @@ from evals.golden_schema import GoldenItem
 from evals.retrieval_ablation import ROWS, retrieval_ablation
 from tests.fakes import FakeEmbedder
 
-NAMES = ["vector, no filters", "+ company/year filters", "+ section hint", "+ hybrid (full-text + RRF)", "+ rerank"]
+NAMES = ["vector, no filters", "+ company/year filters", "+ section hint", "+ hybrid (full-text + RRF)", "+ rerank",
+         "+ planner sub-questions (full system)"]
 
 
 def items_and_plans(db):

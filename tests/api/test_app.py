@@ -79,6 +79,35 @@ def test_unverified_answer_is_not_cached(seeded_db, pool):
     assert llm.calls == 4 and seeded_db.execute("select count(*) from answer_cache").fetchone()[0] == 0
 
 
+def test_new_ingest_invalidates_cache_and_reloads_catalog(seeded_db, pool):
+    svc, llm = make_service(seeded_db, pool, responses=[GOOD, GOOD])
+    c = client_for(svc)
+    c.post("/ask", json={"question": "q"})
+    seeded_db.execute("update filings set ingested_at = now() + interval '1 minute'")  # what a re-ingest does
+    seeded_db.execute("insert into companies values ('0000789019', 'MSFT', 'Microsoft', 6)")
+    seeded_db.execute("insert into filings select '0000789019-24-1', '0000789019', '10-K', 2024, period_end, filed_at,"
+                      " url from filings limit 1")
+    seeded_db.commit()
+    ev = events(c.post("/ask", json={"question": "q"}))
+    assert ev[-1]["cached"] is False and llm.calls == 2 and "MSFT" in svc.deps.catalog
+
+
+def test_answer_with_unavailable_judge_is_not_cached(seeded_db, pool):
+    from dataclasses import replace
+    from langchain_core.runnables import RunnableLambda
+
+    def boom(msgs):
+        raise TimeoutError("judge down")
+    planner = RunnableLambda(lambda m: {"raw": AIMessage(""), "parsing_error": None,
+                                        "parsed": metric_plan(intent="narrative", metrics=[])})
+    svc, _ = make_service(seeded_db, pool, responses=["Supply risk [C1]."], planner=planner)
+    svc.deps = replace(svc.deps, judge=RunnableLambda(boom))
+    final = events(client_for(svc).post("/ask", json={"question": "q"}))[-1]["answer"]
+    assert final["verified"] is True and final["notes"] == ["claim check unavailable"]
+    wait_idle(svc)
+    assert seeded_db.execute("select count(*) from answer_cache").fetchone()[0] == 0
+
+
 def test_rate_limited_returns_429(seeded_db, pool):
     svc, _ = make_service(seeded_db, pool, limiter=RateLimiter(1, 100))
     c = client_for(svc)
@@ -252,3 +281,11 @@ def test_nul_bytes_are_rejected(seeded_db, pool):
     assert c.post("/ask", json={"question": "revenue\x00?"}).status_code == 422
     rid = events(c.post("/ask", json={"question": "q"}))[-1]["request_id"]
     assert c.post("/feedback", json={"request_id": rid, "rating": "up", "comment": "a\x00b"}).status_code == 422
+
+
+def test_cache_key_changes_with_pipeline_code(seeded_db, pool, monkeypatch):
+    import filings.api.service as service_mod
+    a, _ = make_service(seeded_db, pool)
+    monkeypatch.setattr(service_mod, "pipeline_code_hash", lambda: "edited")
+    b, _ = make_service(seeded_db, pool)
+    assert a.cache_key("q") != b.cache_key("q")

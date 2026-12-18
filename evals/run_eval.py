@@ -31,8 +31,8 @@ def _pct(xs: list[int], q: float) -> int | None:
 
 def summarize(scores: list[ItemScore]) -> dict:
     ok = [s for s in scores if s.error is None]
-    abstain = [s for s in scores if s.kind == "abstain"]
-    answerable = [s for s in scores if s.kind != "abstain"]
+    abstain = [s for s in scores if s.kind == "abstain" or (s.kind == "adversarial" and s.should_abstain)]
+    answerable = [s for s in scores if s not in abstain]
     return {
         "n": len(scores),
         "errors": len(scores) - len(ok),
@@ -43,7 +43,7 @@ def summarize(scores: list[ItemScore]) -> dict:
         "recall_at_5": _mean(s.recall_at_5 for s in scores),
         "mrr": _mean(s.mrr for s in scores),
         "abstain_recall": _mean(s.abstain_correct for s in abstain),
-        "abstain_precision": _mean(s.kind == "abstain" for s in scores if s.abstained),
+        "abstain_precision": _mean(s.should_abstain for s in scores if s.abstained),
         "false_abstain_rate": _mean(s.abstained for s in answerable),
         "faithfulness": _mean(s.faithfulness for s in scores),
         "plan_ticker_acc": _mean(s.plan_scores["tickers"] for s in scores if s.plan_scores and "tickers" in s.plan_scores),
@@ -85,7 +85,8 @@ def run_eval(system: Callable[[str], Answer], items: list[GoldenItem], name: str
             s = ItemScore(item.id, item.kind, abstained=False, numeric_correct=False if item.expected_values else None,
                           recall_at_5=0.0 if item.gold_chunk_hashes else None,
                           mrr=0.0 if item.gold_chunk_hashes else None, abstain_correct=False, faithfulness=None,
-                          latency_ms=int((time.monotonic() - started) * 1000), error=f"{type(e).__name__}: {e}")
+                          latency_ms=int((time.monotonic() - started) * 1000), error=f"{type(e).__name__}: {e}",
+                          should_abstain=item.should_abstain)
         scores.append(s)
         with checkpoint.open("a") as f:
             f.write(json.dumps(asdict(s)) + "\n")
@@ -128,7 +129,7 @@ def main() -> None:
     settings = load_settings()
     items = load_golden()
     if args.subset == "smoke":  # first 5 of each kind: cheap check before a full run
-        items = [i for kind in ("numeric", "narrative", "compare", "abstain")
+        items = [i for kind in ("numeric", "narrative", "compare", "abstain", "paraphrase", "adversarial")
                  for i in [x for x in items if x.kind == kind][:5]]
     judge_llm = None if args.no_judge else judge_model(settings)
     judge = None if judge_llm is None else (lambda text, cited: judge_faithfulness(text, cited, judge_llm))

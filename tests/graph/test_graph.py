@@ -9,8 +9,8 @@ BAD = "Apple's revenue in fiscal 2024 was $999 billion [F1]."
 
 def ask(db, plan, responses, cfg=GraphConfig(rerank=False)):
     llm = ScriptedChat(responses=responses)
-    deps = Deps(db, llm, fake_planner(plan), FakeEmbedder(), None, None, catalog(db))
-    return graph_answer("question", build_graph(deps, cfg)), llm
+    deps = Deps(llm, fake_planner(plan), FakeEmbedder(), None, None, catalog(db))
+    return graph_answer("question", build_graph(deps, cfg), db), llm
 
 
 def metric_plan(**kw):
@@ -62,9 +62,9 @@ from filings.graph.graph import graph_events  # noqa: E402
 
 
 def test_events_stream_nodes_then_answer(seeded_db):
-    deps = Deps(seeded_db, ScriptedChat(responses=[GOOD]), fake_planner(metric_plan()), FakeEmbedder(), None, None,
+    deps = Deps(ScriptedChat(responses=[GOOD]), fake_planner(metric_plan()), FakeEmbedder(), None, None,
                 catalog(seeded_db))
-    events = list(graph_events("question", build_graph(deps, GraphConfig(rerank=False))))
+    events = list(graph_events("question", build_graph(deps, GraphConfig(rerank=False)), seeded_db))
     assert [e["node"] for e in events if e["type"] == "node"] == ["plan", "fetch_metrics", "generate", "verify", "respond"]
     assert events[0]["plan"]["tickers"] == ["AAPL"] and events[1]["facts"] >= 1 and events[3]["issues"] == []
     assert all(e["ms"] >= 0 for e in events[:-1])
@@ -76,3 +76,24 @@ def test_events_stream_nodes_then_answer(seeded_db):
 def test_answer_keeps_last_verify_issues(seeded_db):
     a, _ = ask(seeded_db, metric_plan(), [BAD, BAD])
     assert a.issues == ["unsupported number: $999 billion"]
+
+
+def test_retry_is_skipped_when_the_deadline_is_too_close(seeded_db):
+    import time
+    llm = ScriptedChat(responses=[BAD, GOOD])
+    deps = Deps(llm, fake_planner(metric_plan()), FakeEmbedder(), None, None, catalog(seeded_db))
+    graph = build_graph(deps, GraphConfig(rerank=False), retry_s=30)
+    *_, final = graph_events("question", graph, seeded_db, deadline=time.monotonic() + 10)
+    assert final["answer"].abstained and llm.calls == 1
+
+
+def test_judge_outage_note_reaches_the_answer(seeded_db):
+    from langchain_core.runnables import RunnableLambda
+
+    def boom(msgs):
+        raise TimeoutError("judge down")
+    plan = QueryPlan(tickers=["AAPL"], fiscal_years=[2024], intent="narrative")
+    deps = Deps(ScriptedChat(responses=["Supply risk [C1]."]), fake_planner(plan), FakeEmbedder(), None,
+                RunnableLambda(boom), catalog(seeded_db))
+    a = graph_answer("question", build_graph(deps, GraphConfig(rerank=False)), seeded_db)
+    assert a.verified is True and a.notes == ["claim check unavailable"]

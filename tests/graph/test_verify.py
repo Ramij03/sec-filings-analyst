@@ -81,3 +81,52 @@ def test_numbers_from_the_question_are_allowed():  # review I5
     b, text = bundle(fact()), "No: revenue was $391.0 billion [F1], below $400 billion."
     assert verify_answer(text, parse_citations(text, b, []), b, [], None,
                          question="Was Apple's revenue above $400 billion in fiscal 2024?") == []
+
+
+def test_question_number_alone_is_not_verified():
+    b, text = bundle(fact()), "Yes, Apple's revenue was $900 billion [F1]."
+    assert verify_answer(text, parse_citations(text, b, []), b, [], None,
+                         question="Apple's revenue was $900 billion in fiscal 2024, right?") == \
+        ["unsupported number: $900 billion"]
+
+
+def _change_bundle(value="-3708000000", pct="-17.35"):
+    return bundle(fact("F1", value, metric="revenue_change", ref="computed|a"),
+                  fact("F2", pct, metric="revenue_change_pct", unit="%", ref="computed|b"))
+
+
+def test_wrong_direction_word_is_flagged():
+    assert check("Revenue increased $3.7 billion, or 17.35% [F1, F2].", _change_bundle()) == \
+        ["wrong direction: says increase but the cited change is negative"]
+    assert check("Revenue fell $3.7 billion [F1].", _change_bundle(value="3708000000")) == \
+        ["wrong direction: says decrease but the cited change is positive"]
+
+
+def test_right_direction_and_mixed_sentences_pass():
+    assert check("Revenue decreased $3.7 billion, or 17.35% [F1, F2].", _change_bundle()) == []
+    b = bundle(fact("F1", "-3708000000", metric="revenue_change", ref="computed|a"),
+               fact("F2", "500000000", metric="sga_change", ref="computed|b"))
+    assert check("Revenue fell $3.7 billion [F1] while SG&A rose $0.5 billion [F2].", b) == []
+
+
+def test_judge_outage_is_reported_as_a_note():
+    def boom(msgs):
+        raise TimeoutError("judge timed out")
+    notes = []
+    text, b, chunks = "Drivers were services [C1].", bundle(), [chunk()]
+    assert verify_answer(text, parse_citations(text, b, chunks), b, chunks, RunnableLambda(boom), notes=notes) == []
+    assert notes == ["claim check unavailable"]
+
+
+def test_each_sentence_with_a_number_carries_its_own_citation():
+    b = bundle(fact("F1", "100"), fact("F2", "110", year=2025))
+    assert check("Revenue was $100 in fiscal 2024 [F1]. It reached $110 in fiscal 2025.", b) == \
+        ["number without a citation in its sentence: $110", "unsupported number: $110"]
+    assert check("Revenue was $110 in fiscal 2025 [F2]. That is $110 in total.", b) == \
+        ["number without a citation in its sentence: $110"]
+    assert check("Revenue was $100 in fiscal 2024 [F1]. It reached $110 in fiscal 2025 [F2].", b) == []
+
+
+def test_abbreviations_do_not_split_sentences():
+    b = bundle(fact("F1", "100"))
+    assert check("U.S. revenue was $100 [F1].", b) == []

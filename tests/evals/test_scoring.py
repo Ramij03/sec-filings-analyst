@@ -141,6 +141,17 @@ def test_summary_has_accuracy_by_kind_and_abstain_precision(tmp_path):
     assert summary["abstain_precision"] == 0.5   # 2 abstentions, 1 was right
 
 
+def test_adversarial_refusals_count_as_abstentions_not_false_abstains(tmp_path):
+    items = [GoldenItem(id="adv-1", kind="adversarial", question="q", should_abstain=True),
+             GoldenItem(id="adv-2", kind="adversarial", question="q", expected_values=[
+                 ExpectedValue(ticker="AAPL", metric="revenue", fiscal_year=2024, value=Decimal("5"), unit="USD")])]
+    replies = iter(["I don't know", "It was $5"])
+    summary = run_eval(lambda q: answer(next(replies)), items, "fake", tmp_path)
+    assert summary["abstain_recall"] == 1.0 and summary["false_abstain_rate"] == 0.0
+    assert summary["abstain_precision"] == 1.0  # a right refusal of an adversarial item is a right abstention
+    assert summary["accuracy_by_kind"] == {"adversarial": 1.0}
+
+
 def test_judge_reads_block_content():
     from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
     from langchain_core.messages import AIMessage

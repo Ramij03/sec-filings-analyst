@@ -22,14 +22,27 @@ from filings.answer import Answer, answer_to_dict
 from filings.api.guards import Budget, RateLimiter
 from filings.config import Settings
 from filings.db import queries as q
-from filings.graph.graph import Deps, build_graph, graph_events, with_conn
+from filings.graph.graph import Deps, build_graph, graph_events, with_catalog
 from filings.graph.state import GraphConfig
+from filings.llm import serving_call_timeout
 
 log = logging.getLogger(__name__)
 
-# Part of every cache key: bump it when a change to planning, retrieval, generation or verification should stop
-# old cached answers from being served (they would otherwise live for CACHE_TTL_DAYS).
-PIPELINE_VERSION = "2026-12-16"
+# Part of every cache key, with a hash of the code below: bump it for a change outside those modules (e.g. data
+# cleaning) that should stop old cached answers from being served (they would otherwise live for CACHE_TTL_DAYS).
+PIPELINE_VERSION = "2026-12-18"
+# Any edit to these modules (prompts, retrieval, checks) changes the hash, so a deploy never serves stale answers.
+PIPELINE_MODULES = ("filings.graph.graph", "filings.graph.state", "filings.graph.nodes.plan",
+                    "filings.graph.nodes.fetch_metrics", "filings.graph.nodes.retrieve_text",
+                    "filings.graph.nodes.generate", "filings.graph.nodes.verify", "filings.numbers", "filings.judge",
+                    "filings.db.queries", "filings.retrieval.hybrid", "filings.retrieval.rerank")
+
+
+def pipeline_code_hash() -> str:
+    import importlib
+    import inspect
+    return hashlib.sha256("".join(inspect.getsource(importlib.import_module(m)) for m in PIPELINE_MODULES)
+                          .encode()).hexdigest()[:16]
 
 RATE_LIMITED = "Too many questions from your address. Please wait a minute and try again."
 BUDGET_REACHED = ("Today's demo budget is used up. Cached example questions still work; "
@@ -82,16 +95,44 @@ def utc_midnight() -> datetime:
 class AskService:
     def __init__(self, settings: Settings, pool: ConnectionPool, deps: Deps, cfg: GraphConfig,
                  budget: Budget, limiter: RateLimiter, examples: list[str] = EXAMPLES):
-        self.s, self.pool, self.deps, self.cfg = settings, pool, deps, cfg
+        self.s, self.pool, self.cfg = settings, pool, cfg
+        self.retry_s = 2 * serving_call_timeout(settings)  # a retry is one more draft + judge call
+        self.deps = deps  # compiles the graph once
+        self._stamp = self._read_stamp()
         self.budget, self.limiter, self.examples = budget, limiter, examples
         # cached answers cost nothing: a looser limit, still bounding query_log writes per client
         self.cache_limiter = RateLimiter(limiter.per_minute * 10, limiter.per_day * 10, now=limiter.now)
         self.sem = threading.BoundedSemaphore(settings.max_concurrent)
         # a cached answer is only reused by the same models, settings and pipeline code
         self.version = hashlib.sha256("|".join([
-            PIPELINE_VERSION, settings.chat_model, settings.judge_model, settings.embedding_model,
+            PIPELINE_VERSION, pipeline_code_hash(), settings.chat_model, settings.judge_model, settings.embedding_model,
             settings.rerank_model, str(settings.verify_judge), str(settings.max_output_tokens), repr(cfg),
         ]).encode()).hexdigest()[:16]
+
+    @property
+    def deps(self) -> Deps:
+        return self._deps
+
+    @deps.setter
+    def deps(self, deps: Deps) -> None:
+        self._deps, self.graph = deps, build_graph(deps, self.cfg, retry_s=self.retry_s)
+
+    def _read_stamp(self) -> str:
+        try:
+            with self.pool.connection() as conn:
+                return q.data_stamp(conn)
+        except Exception:
+            log.exception("data_stamp_failed")
+            return ""
+
+    def _refresh(self) -> None:
+        """After an ingest: re-read the catalog (new companies and years) and start a fresh cache generation."""
+        stamp = self._read_stamp()
+        if stamp and stamp != self._stamp:
+            with self.pool.connection() as conn:
+                self.deps = with_catalog(self.deps, conn)
+            self._stamp = stamp
+            log.info("data_changed", extra={"stamp": stamp})
 
     def catalog(self) -> list[dict]:
         return [{"ticker": c.ticker, "name": c.name, "years": c.years} for c in self.deps.catalog.values()]
@@ -107,13 +148,14 @@ class AskService:
 
     def cache_key(self, question: str) -> str:
         norm = " ".join(question.lower().split()).rstrip("?!. ")
-        return hashlib.sha256(f"{self.version}|{norm}".encode()).hexdigest()
+        return hashlib.sha256(f"{self.version}|{self._stamp}|{norm}".encode()).hexdigest()  # stamp: data generation
 
     def feedback(self, request_id: str, rating: str, comment: str) -> bool:
         with self.pool.connection() as conn:
             return q.set_feedback(conn, request_id, rating, comment)
 
     def start(self, question: str, request_id: str, client: str) -> Refused | Stream:
+        self._refresh()
         key = self.cache_key(question)
         if (d := self._lookup(key)) is not None:
             if (wait := self.cache_limiter.check(client)) is not None:
@@ -173,12 +215,12 @@ class AskService:
 
     def _run(self, question: str, rid: str, key: str, out: queue.Queue, cancel: threading.Event) -> None:
         started, answer, error, node_ms = time.monotonic(), None, None, {}
-        usage = UsageMetadataCallbackHandler()
+        usage, graph = UsageMetadataCallbackHandler(), self.graph
         try:
             with self.pool.connection() as conn:
-                graph = build_graph(with_conn(self.deps, conn), self.cfg)
                 config = {"run_name": "ask", "metadata": {"request_id": rid}}  # LangSmith, when enabled by env
-                for ev in graph_events(question, graph, config, usage):
+                for ev in graph_events(question, graph, conn, config, usage,
+                                       deadline=started + self.s.request_timeout_s):
                     if ev["type"] == "node":
                         node_ms[ev["node"]] = node_ms.get(ev["node"], 0) + ev["ms"]
                         out.put(ev)
@@ -222,8 +264,9 @@ class AskService:
         try:
             with self.pool.connection() as conn, conn.transaction():
                 q.log_query(conn, row)
-                if answer is not None and error is None and answer.verified is True and not answer.abstained:
-                    q.cache_put(conn, key, answer_to_dict(answer))  # only verified answers are reused
+                if (answer is not None and error is None and answer.verified is True and not answer.abstained
+                        and not answer.notes):
+                    q.cache_put(conn, key, answer_to_dict(answer))  # only fully verified answers are reused
         except Exception:
             log.exception("query_log_failed", extra={"request_id": rid})
         finally:

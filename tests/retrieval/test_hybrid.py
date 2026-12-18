@@ -1,5 +1,5 @@
-from filings.db.queries import text_search
-from filings.retrieval.hybrid import hybrid_search, rrf
+from filings.db.queries import text_search, text_search_targets, vector_search_targets
+from filings.retrieval.hybrid import rrf
 from tests.fakes import FakeEmbedder
 
 EMB = FakeEmbedder()
@@ -20,22 +20,20 @@ def test_text_search_respects_embedding_model(seeded_db):
     assert text_search(seeded_db, "supply disruption", k=5, embedding_model="other-model") == []
 
 
-def test_section_hint_survives_stub_section(seeded_db):
-    seven = [h for (h,) in seeded_db.execute(
-        "select content_hash from chunks join filings using (accession) join companies using (cik) "
-        "where ticker = 'AAPL' and section = '7' order by content_hash")]
-    assert len(seven) >= 2
-    seeded_db.execute("update chunks set section = '15' where content_hash = any(%s)", (seven[1:],))
-    seeded_db.execute("update chunks set text = 'See Item 15.' where content_hash = %s", (seven[0],))
-    q = "MDNA results"
-    hits = hybrid_search(seeded_db, q, EMB.embed([q])[0], EMB.name, k=5, ticker="AAPL", sections=["7"])
-    assert len(hits) == 5 and "15" in {h.section for h in hits} and all(h.ticker == "AAPL" for h in hits)
+def test_vector_search_targets_is_exact_per_company_year(seeded_db):
+    q = EMB.embed(["supply chain"])[0]
+    hits = vector_search_targets(seeded_db, q, 3, ["AAPL", "JPM"], [2023, 2024], EMB.name)
+    groups = {(h.ticker, h.fiscal_year) for h in hits}
+    assert groups == {("AAPL", 2023), ("AAPL", 2024), ("JPM", 2023), ("JPM", 2024)} and len(hits) == 12
+    for t, y in groups:  # the true nearest 3 of each filing, not an approximation
+        exact = [r[0] for r in seeded_db.execute(
+            "select ch.content_hash from chunks ch join filings f using (accession) join companies co using (cik)"
+            " where co.ticker = %s and f.fiscal_year = %s order by ch.embedding <=> %s, ch.content_hash limit 3",
+            (t, y, __import__("pgvector").Vector(q)))]
+        assert [h.content_hash for h in hits if (h.ticker, h.fiscal_year) == (t, y)] == exact
 
 
-def test_vector_only_when_text_off(seeded_db):
-    q = "supply chain"
-    vec = EMB.embed([q])[0]
-    hits = hybrid_search(seeded_db, q, vec, EMB.name, k=4, use_text=False)
-    from filings.db.queries import vector_search
-    expected = vector_search(seeded_db, vec, k=20, embedding_model=EMB.name)[:4]  # same candidate pool (HNSW is approximate)
-    assert [h.content_hash for h in hits] == [h.content_hash for h in expected]
+def test_text_search_targets_keeps_each_company_year(seeded_db):
+    hits = text_search_targets(seeded_db, "supply disruption", 2, ["AAPL", "JPM"], [2024], EMB.name)
+    assert {h.ticker for h in hits} == {"AAPL", "JPM"} and all(h.fiscal_year == 2024 for h in hits)
+    assert text_search_targets(seeded_db, "supply", 2, ["AAPL"], [2024], "other-model") == []

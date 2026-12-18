@@ -95,3 +95,21 @@ def test_lists_item_ranges_day_first_dates_and_weeks_are_not_quantities():  # re
     text = ("1. Supply chain\n2) Demand\nSee Items 7 and 8, Notes 4 and 5. "
             "Fiscal year ended 28 September 2024, a 52 weeks period.")
     assert quantities(text) == []
+
+
+def test_small_excerpt_numbers_are_not_scaled_into_amounts():
+    assert not supported_by_text(q("$5 billion"), "over the next 5 years")
+    assert not supported_by_text(q("$5.2 billion"), "we operate 5 segments")
+    assert supported_by_text(q("$5 billion"), "a $5 billion buyback")
+    assert supported_by_text(q("$5.2 billion"), "Total 5,213")  # table in millions
+
+
+def test_percent_needs_a_percent_in_the_excerpt():
+    assert not supported_by_text(q("7%"), "for 7 consecutive years")
+    assert supported_by_text(q("7%"), "sales grew 7 percent")
+    assert supported_by_text(q("7%"), "sales grew 7%")
+
+
+def test_bare_table_amounts_of_three_digits_scale():
+    assert supported_by_text(q("$845 million"), "Research and development 845 812")
+    assert not supported_by_text(q("$84 million"), "operations in 84 countries")

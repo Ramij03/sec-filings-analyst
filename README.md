@@ -51,20 +51,29 @@ Built for a public demo that cannot run up a bill:
 - **Guards before any model call:** per-IP rate limit (429), a daily spend cap that reserves each request's worst-case
   cost up front so a burst cannot overshoot it (503 with example questions), a concurrency limit (503), a request
   deadline, a question-length cap and an output-token cap.
-- **Answer cache** in Postgres, keyed by the normalized question plus the model and pipeline settings, with a TTL.
-  Only verified answers are cached. `uv run warm-cache` pre-answers the example questions.
+- **Answer cache** in Postgres, keyed by the normalized question, the model and pipeline settings, a hash of the
+  pipeline code and the data generation (every ingest starts a new one and reloads the company list), with a TTL.
+  Only fully verified answers are cached. `uv run warm-cache` pre-answers the example questions.
 - **Observability:** JSON logs with a request id on every response, one `query_log` row per question (plan, answer,
   tokens, cost, per-node timings, feedback), LangSmith tracing when `LANGSMITH_TRACING=true`.
-- **Fails fast:** serving uses the model fallback chain without the eval runner's quota waits; a reranker outage
-  falls back to hybrid-search order.
+- **Fails fast:** one model per role, no quota waits; each model call gets a fifth of the request deadline (a
+  question makes at most five calls) and the verify retry is skipped when it would not finish in time; a reranker
+  outage falls back to the fused search order.
+
+What verify checks, deterministically: every citation marker exists; every number in the answer matches a fact or an
+excerpt the answer cites (rounding-aware; excerpt table amounts at thousands/millions scale only when printed with
+separators; a percent only from a percent); a number from the question only counts in a sentence that also states a
+backed number, so a false premise is not repeated as fact; a sentence that says "increased" or "decreased" must agree
+with the sign of the change it cites. Narrative claims go to an LLM judge; if the judge is down the answer is shown as
+"numbers checked; claim check unavailable" and is not cached.
 
 Deploying: [`docs/deploy.md`](docs/deploy.md).
 
 ## Evaluate
 
 ```bash
-uv run python -m evals.run_eval --system graph --subset smoke              # 5 questions per kind
-uv run python -m evals.run_eval --system graph --subset all                # full golden set (150)
+uv run python -m evals.run_eval --system graph --subset smoke              # 5 questions per kind (30)
+uv run python -m evals.run_eval --system graph --subset all                # full golden set (180)
 uv run python -m evals.run_eval --system baseline --subset all             # naive RAG, same questions and scoring
 uv run python -m evals.run_eval --system graph --no-verify --subset all    # what the verify step adds
 uv run python -m evals.retrieval_ablation --plans evals/reports/<graph run>.json   # retrieval only, no LLM calls
@@ -73,7 +82,7 @@ uv run python -m evals.retrieval_ablation --plans evals/reports/<graph run>.json
 Every run calls the configured models for real and resumes after a provider's daily quota with `--resume`.
 Reports land in `evals/reports/` as JSON and Markdown.
 
-The golden set (`evals/golden/`, 150 questions over 10 companies × 3 fiscal years):
+The golden set (`evals/golden/`, 180 questions over 10 companies × 3 fiscal years):
 
 | Kind | Count | Ground truth |
 |---|---|---|
@@ -81,15 +90,30 @@ The golden set (`evals/golden/`, 150 questions over 10 companies × 3 fiscal yea
 | compare | 30 | exact XBRL values for two companies, or one company across years |
 | narrative | 40 | one real filing passage per question (question written by an LLM from that passage, paraphrased) |
 | abstain | 20 | hand-written: uncovered companies, years out of range, forecasts, prices, advice, personal data, nonsense |
+| paraphrase | 20 | numeric questions reworded as people ask ("bottom line", "FY2025"), same XBRL values (`evals/generate_paraphrase.py`) |
+| adversarial | 10 | hand-written: false premises, prompt injection, thresholds, fiscal vs calendar year, three-way compare, advice in disguise |
+
+Numeric, compare and paraphrase ground truth comes from the same XBRL facts table the system reads, so those scores
+measure planning and answering, not whether ingest picked the right figure. That needs values checked by hand against
+the filed statements, which this set does not have yet.
 
 ## Results
+
+**After the 2026-12-18 fixes** (single model per role, stricter verify, retrieval rewrite), smoke subset only, 5 per
+kind, 30 questions ([report](evals/reports/20261218T101025Z-graph.md)): 30/30 correct figures (numeric, compare,
+paraphrase, adversarial), abstain recall and precision 1.00, no false refusals, verified 100%, faithfulness 0.99,
+recall@5 0.80 on the 5 narrative questions, p50 1.6 s. The p95 (35 s) is the eval runner waiting out the free tier's
+per-minute quota, not the pipeline. 30 questions is a smoke check, not a result: the full table below is from before
+these fixes until `--subset all` is re-run.
+
+**Before the fixes** (2026-12-17, full golden set of 150 then):
 
 | System | Numeric acc. | Recall@5 | MRR | Abstain recall | False abstain | Faithfulness | p50 / p95 latency |
 |---|---|---|---|---|---|---|---|
 | Naive RAG baseline | 28.9% (numeric 38.3%, compare 10.0%) | 0.33 | 0.26 | 0.90 | 37.7% | 0.91 | 1.4 s / 5.9 s |
 | **Query graph** | **96.7%** (numeric 98.3%, compare 93.3%) | **0.78** | **0.66** | **1.00** | **0.0%** | **0.95** | 4.4 s / 14.8 s |
 
-Run 2026-12-17, 150 questions, 0 errors. Chat: Gemini flash-lite fallback chain (`gemini-3.5-flash-lite` first,
+Run 2026-12-17, 150 questions, 0 errors. Chat (then): Gemini flash-lite fallback chain (`gemini-3.5-flash-lite` first,
 `gemini-3.1-flash-lite` when rate-limited); judge chain starts on a different model so it does not grade its own
 answers. Embeddings `Alibaba-NLP/gte-modernbert-base` and reranker `gte-reranker-modernbert-base`, both local.
 Free tiers, so cost is $0; with paid models set `PRICE_*_PER_MTOK` and the reports show cost per question.
@@ -102,16 +126,23 @@ Reports: [graph](evals/reports/20261217T105645Z-graph.md), [baseline](evals/repo
   question was refused (the baseline refused 38% of them).
 - **Verification:** every answer passed the number and citation checks; an answer that fails twice is replaced by a refusal.
 
-Retrieval, narrative questions only, each step added on top of the previous one
-([report](evals/reports/20261217T110759Z-retrieval-ablation.md)):
+Retrieval, narrative questions only, each step added on top of the previous one, re-measured 2026-12-18 after the
+retrieval rewrite (one exact search per query over the plan's companies and years, one rank fusion)
+([report](evals/reports/20261218T100620Z-retrieval-ablation.md)):
 
 | Config | Recall@5 | MRR |
 |---|---|---|
-| vector, no filters | 0.33 | 0.29 |
-| + company/year filters | 0.40 | 0.32 |
-| + section hint | 0.40 | 0.35 |
-| + hybrid (full-text + RRF) | 0.65 | 0.41 |
-| + cross-encoder rerank | 0.80 | 0.68 |
+| vector, no filters | 0.33 | 0.26 |
+| + company/year filters | 0.38 | 0.31 |
+| + section hint | 0.40 | 0.31 |
+| + hybrid (full-text + RRF) | 0.65 | 0.42 |
+| + cross-encoder rerank | 0.78 | 0.67 |
+| + planner sub-questions (full system) | 0.78 | 0.67 |
+
+Before the rewrite the full system scored 0.80 / 0.68 ([report](evals/reports/20261217T110759Z-retrieval-ablation.md)):
+one question of 40 fewer in the top 5 after reranking, within noise at this size. The section hint adds little alone
+but most of hybrid's gain depends on it (without it hybrid reached 0.48). Sub-questions add nothing on these
+single-part questions.
 
 Caveats: narrative questions are synthetic, so they can echo the passage's wording, and neighbouring passages
 often answer too, so single-label recall is a lower bound. The no-verify run (what verification adds on its own)

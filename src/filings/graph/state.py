@@ -40,8 +40,9 @@ class QueryPlan(BaseModel):
 class GraphConfig:
     """Each flag switches one capability, so an ablation is just a config."""
     filters: bool = True        # restrict text search to the plan's companies and years
-    section_hint: bool = True   # boost the plan's 10-K sections (a hint, never a hard filter)
+    section_hint: bool = True   # also rank within the plan's 10-K sections (a hint, never a hard filter)
     hybrid: bool = True         # add Postgres full-text search, fused with RRF
+    sub_questions: bool = True  # also search the planner's sub-questions (multi-part questions)
     rerank: bool = True         # cross-encoder rerank of the fused candidates
     verify: bool = True         # deterministic number/citation checks, one retry, then abstain
     verify_judge: bool = True   # LLM check of narrative claims inside verify

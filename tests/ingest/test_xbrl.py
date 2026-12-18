@@ -98,3 +98,14 @@ def test_total_revenues_win_over_contract_revenue(sample):
         p["val"] += 1_000
     rev = [f for f in _extract(SimpleNamespace(facts=facts, filings=FILINGS))[0] if f.metric == "revenue"]
     assert rev and {f.xbrl_tag for f in rev} == {"Revenues"}
+
+
+def test_one_tag_covering_most_years_beats_a_higher_priority_partial_tag(sample):
+    # "Revenues" (higher priority) has only FY2023; contract revenue has both years: use contract revenue for both,
+    # so a year-over-year change never compares two different definitions
+    facts = copy.deepcopy(sample.facts)
+    gaap = facts["facts"]["us-gaap"]
+    rev = gaap["RevenueFromContractWithCustomerExcludingAssessedTax"]["units"]["USD"]
+    gaap["Revenues"] = {"units": {"USD": [{**e, "val": e["val"] + 1} for e in rev if e["end"] == "2023-09-30"]}}
+    got, _ = extract_annual_facts(facts, CIK, fiscal_year_map(facts, FILINGS))
+    assert {f.xbrl_tag for f in got if f.metric == "revenue"} == {"RevenueFromContractWithCustomerExcludingAssessedTax"}

@@ -1,11 +1,13 @@
-"""The query graph: plan → fetch_metrics → (retrieve_text) → generate → verify → respond."""
+"""The query graph: plan → fetch_metrics → (retrieve_text) → generate → verify → respond.
+
+Compiled once; each run gets its database connection (and optional deadline) through config["configurable"]."""
 import time
 from dataclasses import dataclass, replace
 from typing import Callable, Iterator, TypedDict
 
 import psycopg
 from langchain_core.callbacks import UsageMetadataCallbackHandler
-from langchain_core.runnables import Runnable
+from langchain_core.runnables import Runnable, RunnableConfig
 from langgraph.graph import END, START, StateGraph
 
 from filings.answer import Answer, Citation
@@ -21,11 +23,11 @@ from filings.ingest.embed import Embedder
 from filings.retrieval.rerank import Reranker
 
 MAX_ATTEMPTS = 2  # first draft + one retry with the verify issues, then abstain
+MAX_LLM_CALLS = 5  # plan, draft, judge, redraft, judge: serving sizes each call's timeout so all fit the deadline
 
 
 @dataclass(frozen=True)
 class Deps:
-    conn: psycopg.Connection
     llm: Runnable
     planner: Runnable
     embedder: Embedder
@@ -42,29 +44,36 @@ class GraphState(TypedDict, total=False):
     text: str
     citations: list[Citation]
     issues: list[str]
+    notes: list[str]
     attempts: int
     abstained: bool
     verified: bool | None
 
 
-def build_graph(deps: Deps, cfg: GraphConfig):
+def _conn(config: RunnableConfig) -> psycopg.Connection:
+    return config["configurable"]["conn"]
+
+
+def build_graph(deps: Deps, cfg: GraphConfig, retry_s: float = 0.0):
+    """retry_s: time a retry needs (redraft + judge); it is skipped when less remains before the run's deadline."""
     def plan(s: GraphState) -> GraphState:
         return {"plan": plan_question(s["question"], deps.planner, deps.catalog),
-                "bundle": FactBundle([], []), "chunks": [], "issues": [], "attempts": 0}
+                "bundle": FactBundle([], []), "chunks": [], "issues": [], "notes": [], "attempts": 0}
 
-    def fetch(s: GraphState) -> GraphState:
-        return {"bundle": fetch_metrics(s["plan"], deps.conn)}
+    def fetch(s: GraphState, config: RunnableConfig) -> GraphState:
+        return {"bundle": fetch_metrics(s["plan"], _conn(config))}
 
-    def retrieve(s: GraphState) -> GraphState:
-        return {"chunks": retrieve_text(s["question"], s["plan"], deps.conn, deps.embedder, deps.reranker, cfg)}
+    def retrieve(s: GraphState, config: RunnableConfig) -> GraphState:
+        return {"chunks": retrieve_text(s["question"], s["plan"], _conn(config), deps.embedder, deps.reranker, cfg)}
 
     def gen(s: GraphState) -> GraphState:
         text, cits = generate(s["question"], s["bundle"], s["chunks"], deps.llm, s["issues"] or None)
         return {"text": text, "citations": cits, "attempts": s["attempts"] + 1}
 
     def verify(s: GraphState) -> GraphState:
-        judge = deps.judge if cfg.verify_judge else None
-        return {"issues": verify_answer(s["text"], s["citations"], s["bundle"], s["chunks"], judge, s["question"])}
+        judge, notes = deps.judge if cfg.verify_judge else None, []
+        issues = verify_answer(s["text"], s["citations"], s["bundle"], s["chunks"], judge, s["question"], notes)
+        return {"issues": issues, "notes": notes}
 
     def respond(s: GraphState) -> GraphState:
         if s["plan"].abstain_reason:
@@ -82,8 +91,10 @@ def build_graph(deps: Deps, cfg: GraphConfig):
         p, b = s["plan"], s["bundle"]
         return "retrieve_text" if p.intent == "narrative" or not p.metrics or b.missing else "generate"
 
-    def after_verify(s: GraphState) -> str:
-        return "generate" if s["issues"] and s["attempts"] < MAX_ATTEMPTS else "respond"
+    def after_verify(s: GraphState, config: RunnableConfig) -> str:
+        deadline = config["configurable"].get("deadline")
+        time_left = deadline is None or time.monotonic() + retry_s < deadline
+        return "generate" if s["issues"] and s["attempts"] < MAX_ATTEMPTS and time_left else "respond"
 
     g = StateGraph(GraphState)
     for name, fn in [("plan", plan), ("fetch_metrics", fetch), ("retrieve_text", retrieve), ("generate", gen),
@@ -116,12 +127,13 @@ def _summary(node: str, update: dict) -> dict:
     return {}
 
 
-def graph_events(question: str, graph, config: dict | None = None,
-                 usage: UsageMetadataCallbackHandler | None = None) -> Iterator[dict]:
+def graph_events(question: str, graph, conn: psycopg.Connection, config: dict | None = None,
+                 usage: UsageMetadataCallbackHandler | None = None, deadline: float | None = None) -> Iterator[dict]:
     """One event per finished node, then the answer. Only `respond` decides what text the user sees.
-    Pass `usage` to read the tokens spent so far if the run is cut short."""
+    Pass `usage` to read the tokens spent so far if the run is cut short; `deadline` (time.monotonic) skips a retry
+    that would not finish in time."""
     started, usage = time.monotonic(), usage or UsageMetadataCallbackHandler()
-    cfg = {**(config or {}), "callbacks": [usage]}
+    cfg = {**(config or {}), "callbacks": [usage], "configurable": {"conn": conn, "deadline": deadline}}
     last, s = started, {}
     for mode, chunk in graph.stream({"question": question}, config=cfg, stream_mode=["updates", "values"]):
         if mode == "values":
@@ -134,8 +146,8 @@ def graph_events(question: str, graph, config: dict | None = None,
     yield {"type": "answer", "answer": _answer(s, usage, started)}
 
 
-def graph_answer(question: str, graph) -> Answer:
-    *_, final = graph_events(question, graph)
+def graph_answer(question: str, graph, conn: psycopg.Connection) -> Answer:
+    *_, final = graph_events(question, graph, conn)
     return final["answer"]
 
 
@@ -151,28 +163,31 @@ def _answer(s: GraphState, usage: UsageMetadataCallbackHandler, started: float) 
         plan=s["plan"].model_dump(), verified=s["verified"],
         metrics_table=[{"id": f.id, "ticker": f.ticker, "metric": f.metric, "fiscal_year": f.fiscal_year,
                         "value": str(f.value), "unit": f.unit, "snippet": f.snippet} for f in facts],
-        models=sorted(tokens), issues=list(s.get("issues") or []))
+        models=sorted(tokens), issues=list(s.get("issues") or []), notes=list(s.get("notes") or []))
 
 
 def make_deps(settings: Settings, cfg: GraphConfig, conn: psycopg.Connection, serving: bool = False) -> Deps:
-    """Load models and chains once. The API swaps in a pooled connection per request (dataclasses.replace)."""
+    """Load models once; `conn` only reads the catalog. Each run passes its own connection to the graph."""
     from filings.db.queries import catalog
     from filings.ingest.embed import make_embedder
     from filings.llm import chat_model, judge_model, structured_model
     from filings.retrieval.rerank import make_reranker
 
-    return Deps(conn, chat_model(settings, serving), structured_model(settings, QueryPlan, serving),
+    return Deps(chat_model(settings, serving), structured_model(settings, QueryPlan, serving),
                 make_embedder(settings), make_reranker(settings) if cfg.rerank else None,
                 judge_model(settings, serving) if settings.verify_judge and cfg.verify_judge else None, catalog(conn))
 
 
-def with_conn(deps: Deps, conn: psycopg.Connection) -> Deps:
-    return replace(deps, conn=conn)
+def with_catalog(deps: Deps, conn: psycopg.Connection) -> Deps:
+    """Deps with the catalog re-read (after an ingest added companies or years)."""
+    from filings.db.queries import catalog
+    return replace(deps, catalog=catalog(conn))
 
 
 def make_system(settings: Settings, cfg: GraphConfig = GraphConfig()) -> Callable[[str], Answer]:
     """Wire the real dependencies once; shared by `ask` and the eval runner."""
     from filings.db.connection import connect
 
-    graph = build_graph(make_deps(settings, cfg, connect(settings.database_url)), cfg)
-    return lambda question: graph_answer(question, graph)
+    conn = connect(settings.database_url)
+    graph = build_graph(make_deps(settings, cfg, conn), cfg)
+    return lambda question: graph_answer(question, graph, conn)

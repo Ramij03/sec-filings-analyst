@@ -10,7 +10,7 @@ NUMBER = re.compile(
     r"(?P<neg>-)?(?P<dollar>\$)?(?P<open>\()?\$?"
     r"(?>(?P<int>\d{1,3}(?:,\d{3})+|\d+)(?P<frac>\.\d+)?)"   # atomic: never backtrack to a shorter number
     r"(?P<close>\))?"
-    r"(?:\s*(?P<word>(?i:thousand|million|billion|trillion|bn|mn|tn))\b|(?P<suffix>[KMBT])|\s*(?P<pct>%)"
+    r"(?:\s*(?P<word>(?i:thousand|million|billion|trillion|bn|mn|tn))\b|(?P<suffix>[KMBT])|\s*(?P<pct>%|(?i:percent)\b)"
     r"|\s*(?P<unit>(?i:pp|bps|x))\b)?"   # percentage points, basis points, multiples
     r"(?![\w-])"                        # skips 10-K
 )
@@ -71,8 +71,15 @@ def supported(q: Quantity, candidates: Iterable[Decimal]) -> bool:
 
 
 def supported_by_text(q: Quantity, text: str) -> bool:
-    """Filing tables print amounts in thousands or millions: try each scale."""
-    return supported(q, [n * s for n in extract_numbers(text) for s in (1, 10**3, 10**6, 10**9)])
+    """A percent needs a percent; only table amounts (bare whole numbers of 3+ digits or with separators, e.g. "845",
+    "182,447") are tried at thousands/millions/billions scale, so "5 years" cannot back "$5 billion"."""
+    candidates = []
+    for t in quantities(text):
+        if t.percent != q.percent:
+            continue
+        table = t.scale == 1 and not t.percent and ("," in t.raw or (t.decimals == 0 and abs(t.mantissa) >= 100))
+        candidates += [t.value * s for s in ((1, 10**3, 10**6, 10**9) if table else (1,))]
+    return supported(q, candidates)
 
 
 def matches_any(value: Decimal, candidates: list[Decimal], rel_tol: Decimal = Decimal("0.005")) -> bool:

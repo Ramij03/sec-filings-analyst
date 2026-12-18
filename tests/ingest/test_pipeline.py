@@ -73,6 +73,29 @@ def test_vector_search_returns_k_beyond_default_ef_search_and_filters(db):
     assert [h.score for h in hits] == sorted((h.score for h in hits), reverse=True)
 
 
+def test_vector_search_widens_hnsw_on_autocommit_connection(db):
+    """The serving pool is autocommit: transaction-local settings must still reach the search query."""
+    import psycopg
+    from pgvector.psycopg import register_vector
+    from tests.conftest import TEST_DB
+
+    ingest(["AAPL"], 1, FakeEdgar(), FakeEmbedder(), db)
+    db.commit()
+    seen = []
+
+    class Recording(psycopg.Connection):  # notes the settings in force when the search query itself runs
+        def execute(self, query, params=None, **kw):
+            if "with hits" in str(query):
+                seen.append((super().execute("select current_setting('hnsw.ef_search', true)").fetchone()[0],
+                             super().execute("select current_setting('hnsw.iterative_scan', true)").fetchone()[0]))
+            return super().execute(query, params, **kw)
+
+    with Recording.connect(TEST_DB, autocommit=True) as ac:
+        register_vector(ac)
+        vector_search(ac, FakeEmbedder().embed(["anything"])[0], k=60)
+    assert seen == [("60", "relaxed_order")]
+
+
 class OtherModel(FakeEmbedder):
     name = "fake-embedder-v2"
 

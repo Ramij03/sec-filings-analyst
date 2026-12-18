@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 
@@ -50,3 +51,16 @@ def test_missing_metric_listed_not_invented(seeded_db):
                                 metrics=["gross_profit", "gross_margin"]), seeded_db)
     assert ("JPM", "gross_profit", 2024) in b.missing and ("JPM", "gross_margin", 2024) in b.missing
     assert not any(f.metric in ("gross_profit", "gross_margin") for f in b.facts)
+
+
+def test_no_change_across_different_xbrl_tags():
+    a, b = row("revenue", 2023, "100"), replace(row("revenue", 2024, "110"), xbrl_tag="us-gaap:Revenues")
+    notes = []
+    derived = derive(cite([a, b]), plan(metrics=["revenue"]), notes)
+    assert derived == [] and notes == ["ACME revenue FY2023 and FY2024 are reported under different XBRL tags "
+                                       "(us-gaap:X, us-gaap:Revenues): no change computed"]
+
+
+def test_value_from_a_later_filing_says_so():
+    (f,) = cite([replace(row("net_income", 2023, "97000000000"), reported_in_fy=2024)])
+    assert f.snippet.endswith("as reported in the FY2024 10-K (may restate the original)")
