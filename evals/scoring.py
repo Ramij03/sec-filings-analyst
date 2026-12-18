@@ -33,6 +33,7 @@ class ItemScore:
     plan_scores: dict | None = None
     models: list[str] = field(default_factory=list)
     verified: bool | None = None
+    should_abstain: bool = False
 
 
 def recall_at_k(retrieved: list[str], gold: list[str], k: int) -> float:
@@ -57,7 +58,7 @@ def score_plan(item: GoldenItem, plan: dict | None) -> dict[str, bool] | None:
     """Plan-node accuracy from labels the golden set already has; intent is not scored (it doesn't map 1:1 to kind)."""
     if plan is None:
         return None
-    if item.kind == "abstain":
+    if item.should_abstain:
         return {"abstained_at_plan": plan.get("abstain_reason") is not None}
     tickers, years = set(plan.get("tickers") or []), set(plan.get("fiscal_years") or [])
     if item.expected_values:
@@ -85,4 +86,4 @@ def score_item(item: GoldenItem, answer: Answer, cited_texts: list[str], judge: 
         abstain_correct=abstained == item.should_abstain,
         faithfulness=_safe_judge(judge, answer.text, cited_texts) if judge and not abstained else None,
         latency_ms=answer.latency_ms, plan=answer.plan, plan_scores=score_plan(item, answer.plan),
-        models=list(answer.models), verified=answer.verified)
+        models=list(answer.models), verified=answer.verified, should_abstain=item.should_abstain)

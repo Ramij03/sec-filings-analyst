@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 from filings.ingest.edgar_client import FilingRef
-from filings.ingest.xbrl import extract_annual_facts, fiscal_year_map
+from filings.ingest.xbrl import align_fiscal_years, extract_annual_facts, fiscal_year_map
 
 CIK = "0000320193"
 A23, A24 = "0000320193-23-000106", "0000320193-24-000123"
@@ -98,3 +98,70 @@ def test_total_revenues_win_over_contract_revenue(sample):
         p["val"] += 1_000
     rev = [f for f in _extract(SimpleNamespace(facts=facts, filings=FILINGS))[0] if f.metric == "revenue"]
     assert rev and {f.xbrl_tag for f in rev} == {"Revenues"}
+
+
+def test_one_tag_covering_most_years_beats_a_higher_priority_partial_tag(sample):
+    # "Revenues" (higher priority) has only FY2023; contract revenue has both years: use contract revenue for both,
+    # so a year-over-year change never compares two different definitions
+    facts = copy.deepcopy(sample.facts)
+    gaap = facts["facts"]["us-gaap"]
+    rev = gaap["RevenueFromContractWithCustomerExcludingAssessedTax"]["units"]["USD"]
+    gaap["Revenues"] = {"units": {"USD": [{**e, "val": e["val"] + 1} for e in rev if e["end"] == "2023-09-30"]}}
+    got, _ = extract_annual_facts(facts, CIK, fiscal_year_map(facts, FILINGS))
+    assert {f.xbrl_tag for f in got if f.metric == "revenue"} == {"RevenueFromContractWithCustomerExcludingAssessedTax"}
+
+
+@pytest.mark.parametrize("metric, usual, other", [
+    ("revenue", "Revenues", "RevenueFromContractWithCustomerIncludingAssessedTax"),  # CrowdStrike
+    ("net_income", "NetIncomeLoss", "ProfitLoss"),
+    ("stockholders_equity", "StockholdersEquity",
+     "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest")])
+def test_fallback_tag_only_fills_in(sample, metric, usual, other):
+    # e.g. Broadcom and Qualcomm report only the second tag; a company with both keeps the shareholders' figure
+    facts = copy.deepcopy(sample.facts)
+    gaap = facts["facts"]["us-gaap"]
+    rev = gaap["RevenueFromContractWithCustomerExcludingAssessedTax"]
+    del gaap["RevenueFromContractWithCustomerExcludingAssessedTax"]
+    gaap[usual], gaap[other] = copy.deepcopy(rev), copy.deepcopy(rev)
+    tags = lambda: {f.xbrl_tag for f in extract_annual_facts(facts, CIK, fiscal_year_map(facts, FILINGS))[0]  # noqa: E731
+                    if f.metric == metric}
+    assert tags() == {usual}
+    del gaap[usual]
+    assert tags() == {other}
+
+
+def test_inconsistent_sec_year_labels_follow_the_filings_own_wording():
+    jan = [date(2024, 1, 31), date(2025, 1, 31), date(2026, 1, 31)]
+    texts = {d: f"In fiscal {d.year} revenue grew. Fiscal {d.year} margins rose from fiscal {d.year - 1}." for d in jan}
+    named = dict(zip(jan, [2024, 2025, 2026]))
+    assert align_fiscal_years(dict(zip(jan, [2024, 2025, 2025])), texts) == named  # Salesforce: two years labelled 2025
+    even = {d: f"Fiscal&#160;{d.year} rose. " * 32 + f"Fiscal {d.year - 1} fell. " * 37 for d in jan}
+    assert align_fiscal_years(dict(zip(jan, [2023, 2024, 2026])), even) == named  # CrowdStrike compares years evenly
+    prior = {d: f"In fiscal {d.year - 1} revenue grew." for d in jan}  # a retailer naming years by their start
+    assert align_fiscal_years(dict(zip(jan, [2023, 2024, 2026])), prior) == dict(zip(jan, [2023, 2024, 2025]))
+
+
+def test_consistent_year_labels_are_kept():
+    home_depot = {date(2025, 2, 2): 2024, date(2026, 2, 1): 2025}
+    assert align_fiscal_years(home_depot, {d: "fiscal 2030" for d in home_depot}) == home_depot
+    week_53 = {date(2023, 1, 1): 2022, date(2023, 12, 31): 2023}  # Johnson & Johnson: year end drifts over New Year
+    assert align_fiscal_years(week_53, {d: "" for d in week_53}) == week_53
+
+
+def test_a_single_filing_is_named_by_its_own_wording():
+    end = date(2026, 1, 31)
+    assert align_fiscal_years({end: 2025}, {end: "Fiscal 2026 revenue grew."}) == {end: 2026}
+    assert align_fiscal_years({end: 2025}, {end: "Fiscal 2025 revenue grew."}) == {end: 2025}
+    assert align_fiscal_years({end: 2025}, {end: "Revenue grew."}) == {end: 2025}  # the text never says: keep the label
+
+
+@pytest.mark.parametrize("minority, tag_2024", [(1, "NetIncomeLoss"),  # figures differ: keep the shareholders' one
+                                                (0, "ProfitLoss")])    # same figure (Broadcom): one tag, comparable years
+def test_profit_including_minority_interests_never_replaces_the_shareholders_figure(sample, minority, tag_2024):
+    facts = copy.deepcopy(sample.facts)
+    gaap = facts["facts"]["us-gaap"]
+    usd = gaap["NetIncomeLoss"]["units"]["USD"]
+    gaap["ProfitLoss"] = {"units": {"USD": [{**e, "val": e["val"] + minority} for e in usd]}}  # every year
+    gaap["NetIncomeLoss"]["units"]["USD"] = [e for e in usd if e["end"] != "2023-09-30"]
+    got, _ = extract_annual_facts(facts, CIK, fiscal_year_map(facts, FILINGS))
+    assert {f.fiscal_year: f.xbrl_tag for f in got if f.metric == "net_income"} == {2023: "ProfitLoss", 2024: tag_2024}

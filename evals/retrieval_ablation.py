@@ -15,14 +15,15 @@ from evals.scoring import mrr, recall_at_k
 from filings.graph.nodes.retrieve_text import retrieve_text
 from filings.graph.state import GraphConfig, QueryPlan
 
-ROWS = {  # cumulative: each row adds one feature to the row above
-    "vector, no filters": GraphConfig(filters=False, section_hint=False, hybrid=False, rerank=False),
-    "+ company/year filters": GraphConfig(section_hint=False, hybrid=False, rerank=False),
-    "+ section hint": GraphConfig(hybrid=False, rerank=False),
-    "+ hybrid (full-text + RRF)": GraphConfig(rerank=False),
-    "+ rerank": GraphConfig(),
+ROWS = {  # cumulative: each row adds one feature to the row above; the last row takes one away
+    "vector, no filters": GraphConfig(filters=False, section_hint=False, hybrid=False, rerank=False,
+                                      sub_questions=False),
+    "+ company/year filters": GraphConfig(section_hint=False, hybrid=False, rerank=False, sub_questions=False),
+    "+ section hint": GraphConfig(hybrid=False, rerank=False, sub_questions=False),
+    "+ hybrid (full-text + RRF)": GraphConfig(rerank=False, sub_questions=False),
+    "+ rerank": GraphConfig(sub_questions=False),
+    "+ planner sub-questions (full system)": GraphConfig(),
 }
-
 
 def retrieval_ablation(items: list[GoldenItem], plans: dict[str, dict], conn: psycopg.Connection, embedder,
                        reranker) -> list[dict]:

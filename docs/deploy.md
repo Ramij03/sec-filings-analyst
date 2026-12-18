@@ -11,8 +11,8 @@ One container (API + web page) and one managed Postgres with pgvector. No queue,
 
   | Setting | Production value |
   |---|---|
-  | `CHAT_MODEL` | your chosen model(s), fallbacks comma-separated |
-  | `JUDGE_MODEL` | a different first model from `CHAT_MODEL` |
+  | `CHAT_MODEL` | one model; `claude-*` uses Anthropic, `gemini-*` Google, other names OpenAI (set that key) |
+  | `JUDGE_MODEL` | a different model from `CHAT_MODEL` |
   | `EMBEDDING_MODEL` | `text-embedding-3-small` (`OPENAI_API_KEY`) |
   | `RERANK_MODEL` | `cohere:rerank-v5.0-fast` or another Cohere model (`COHERE_API_KEY`) |
   | `PRICE_INPUT_PER_MTOK`, `PRICE_OUTPUT_PER_MTOK` | the chat model's list prices (the spend cap is blind without them) |

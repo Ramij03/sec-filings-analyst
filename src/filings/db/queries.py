@@ -37,7 +37,8 @@ def upsert_filing(conn: psycopg.Connection, ref: FilingRef, fiscal_year: int | N
     conn.execute(
         """insert into filings (accession, cik, form, fiscal_year, period_end, filed_at, url)
            values (%s, %s, %s, %s, %s, %s, %s)
-           on conflict (accession) do update set fiscal_year = excluded.fiscal_year, url = excluded.url""",
+           on conflict (accession) do update set fiscal_year = excluded.fiscal_year, url = excluded.url,
+           ingested_at = now()""",
         (ref.accession, ref.cik, ref.form, fiscal_year, ref.period_end, ref.filed_at, ref.url))
 
 
@@ -52,6 +53,10 @@ def upsert_facts(conn: psycopg.Connection, facts: list[Fact]) -> int:
             [(f.cik, f.metric, f.xbrl_tag, f.value, f.unit, f.fiscal_year, f.fiscal_period, f.period_end,
               f.accession) for f in facts])
     return len(facts)
+
+
+def delete_facts(conn: psycopg.Connection, cik: str, period_ends: list[date]) -> None:
+    conn.execute("delete from facts where cik = %s and period_end = any(%s)", (cik, period_ends))
 
 
 def existing_chunk_hashes(conn: psycopg.Connection, hashes: list[str]) -> set[str]:
@@ -87,9 +92,16 @@ def vector_search(conn: psycopg.Connection, embedding: list[float], k: int, tick
                   embedding_model: str | None = None) -> list[ChunkHit]:
     # HNSW returns at most ef_search rows (default 40), and filters apply after the index scan;
     # widen the search and let pgvector keep scanning until k filtered rows are found.
-    conn.execute("select set_config('hnsw.ef_search', %s, true)", (str(min(max(40, k), 1000)),))
-    conn.execute("select set_config('hnsw.iterative_scan', 'relaxed_order', true)")
-    rows = conn.execute(
+    # One transaction: on an autocommit connection (the serving pool) local settings would end with each statement.
+    with conn.transaction():
+        conn.execute("select set_config('hnsw.ef_search', %s, true)", (str(min(max(40, k), 1000)),))
+        conn.execute("select set_config('hnsw.iterative_scan', 'relaxed_order', true)")
+        rows = _vector_rows(conn, embedding, k, ticker, fiscal_year, section, embedding_model)
+    return [ChunkHit(*r) for r in rows]
+
+
+def _vector_rows(conn, embedding, k, ticker, fiscal_year, section, embedding_model) -> list[tuple]:
+    return conn.execute(
         """with hits as materialized (
              select ch.content_hash, ch.accession, co.ticker, f.fiscal_year, ch.section, ch.text,
                     ch.embedding <=> %(e)s as dist, f.url
@@ -102,8 +114,7 @@ def vector_search(conn: psycopg.Connection, embedding: list[float], k: int, tick
            select content_hash, accession, ticker, fiscal_year, section, text, 1 - dist, url
            from hits order by dist""",
         {"e": Vector(embedding), "k": k, "ticker": ticker, "year": fiscal_year, "section": section,
-         "model": embedding_model})
-    return [ChunkHit(*r) for r in rows]
+         "model": embedding_model}).fetchall()
 
 
 @dataclass(frozen=True)
@@ -134,6 +145,7 @@ class FactRow:
     accession: str
     xbrl_tag: str
     filing_url: str
+    reported_in_fy: int | None = None   # fiscal year of the 10-K the value comes from (later = possibly restated)
 
 
 def get_facts(conn: psycopg.Connection, tickers: list[str], years: list[int], metrics: list[str]) -> list[FactRow]:
@@ -141,7 +153,7 @@ def get_facts(conn: psycopg.Connection, tickers: list[str], years: list[int], me
         return []
     rows = conn.execute(
         """select co.ticker, co.name, f.metric, f.fiscal_year, f.value, f.unit, f.period_end, f.accession,
-                  f.xbrl_tag, coalesce(fl.url, '')
+                  f.xbrl_tag, coalesce(fl.url, ''), fl.fiscal_year
            from facts f join companies co using (cik) left join filings fl on fl.accession = f.accession
            where co.ticker = any(%s) and f.fiscal_year = any(%s) and f.metric = any(%s) and f.fiscal_period = 'FY'
            order by co.ticker, f.metric, f.fiscal_year""", (tickers, years, metrics)).fetchall()
@@ -164,6 +176,46 @@ def text_search(conn: psycopg.Connection, query: str, k: int, ticker: str | None
              and (%(model)s::text is null or ch.embedding_model = %(model)s)
            order by 7 desc, ch.content_hash limit %(k)s""",
         {"q": query, "k": k, "ticker": ticker, "year": fiscal_year, "section": section, "model": embedding_model})
+    return [ChunkHit(*r) for r in rows]
+
+
+# Per-target search: the plan's companies × years in one query, the best k of each (company, year).
+# Exact, not HNSW: the filtered set is a few filings (hundreds of chunks), so a scan is fast and loses nothing.
+_TARGET_FILTER = """co.ticker = any(%(tickers)s) and f.fiscal_year = any(%(years)s)
+                and (%(section)s::text is null or ch.section = %(section)s)
+                and (%(model)s::text is null or ch.embedding_model = %(model)s)"""
+
+
+def vector_search_targets(conn: psycopg.Connection, embedding: list[float], k: int, tickers: list[str],
+                          years: list[int], embedding_model: str | None = None,
+                          section: str | None = None) -> list[ChunkHit]:
+    rows = conn.execute(
+        f"""select content_hash, accession, ticker, fiscal_year, section, text, 1 - dist, url from (
+              select ch.content_hash, ch.accession, co.ticker, f.fiscal_year, ch.section, ch.text,
+                     ch.embedding <=> %(e)s as dist, f.url,
+                     row_number() over (partition by co.ticker, f.fiscal_year
+                                        order by ch.embedding <=> %(e)s, ch.content_hash) as rn
+              from chunks ch join filings f using (accession) join companies co using (cik)
+              where {_TARGET_FILTER}) t
+           where rn <= %(k)s order by dist, content_hash""",
+        {"e": Vector(embedding), "k": k, "tickers": tickers, "years": years, "model": embedding_model,
+         "section": section})
+    return [ChunkHit(*r) for r in rows]
+
+
+def text_search_targets(conn: psycopg.Connection, query: str, k: int, tickers: list[str], years: list[int],
+                        embedding_model: str | None = None, section: str | None = None) -> list[ChunkHit]:
+    rows = conn.execute(
+        f"""with q as (select nullif(replace(plainto_tsquery('english', %(q)s)::text, ' & ', ' | '), '')::tsquery as tq)
+           select content_hash, accession, ticker, fiscal_year, section, text, rank, url from (
+             select ch.content_hash, ch.accession, co.ticker, f.fiscal_year, ch.section, ch.text,
+                    ts_rank_cd(ch.tsv, q.tq) as rank, f.url,
+                    row_number() over (partition by co.ticker, f.fiscal_year
+                                       order by ts_rank_cd(ch.tsv, q.tq) desc, ch.content_hash) as rn
+             from q, chunks ch join filings f using (accession) join companies co using (cik)
+             where q.tq is not null and ch.tsv @@ q.tq and {_TARGET_FILTER}) t
+           where rn <= %(k)s order by rank desc, content_hash""",
+        {"q": query, "k": k, "tickers": tickers, "years": years, "model": embedding_model, "section": section})
     return [ChunkHit(*r) for r in rows]
 
 
@@ -201,6 +253,11 @@ def set_feedback(conn: psycopg.Connection, request_id: str, rating: str, comment
 def spent_since(conn: psycopg.Connection, since: datetime) -> float:
     return float(conn.execute("select coalesce(sum(cost_usd), 0) from query_log where created_at >= %s",
                               (since,)).fetchone()[0])
+
+
+def data_stamp(conn: psycopg.Connection) -> str:
+    """Changes on every ingest run (each one re-stamps its filings): cached answers and the catalog follow it."""
+    return conn.execute("select coalesce(max(ingested_at)::text, '') from filings").fetchone()[0]
 
 
 def has_chunks(conn: psycopg.Connection, embedding_model: str) -> bool:

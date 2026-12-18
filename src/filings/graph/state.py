@@ -16,6 +16,8 @@ OUT_OF_SCOPE = ("I answer questions about what companies reported in their 10-K 
                 "I can't give forecasts, investment advice or stock prices.")
 UNKNOWN_COMPANY = "I don't have 10-K filings for {missing}. I cover: {names}."
 NO_COMPANY = "Which company do you mean? I cover: {names}."
+MAX_COMPANIES = 5  # each adds passages to rerank and read; app.js has the same limit
+TOO_MANY = f"I can compare up to {MAX_COMPANIES} companies at a time. Please ask about fewer."
 YEAR_RANGE = "{ticker} filings available: FY{first}–FY{last}."
 UNPARSEABLE = "I couldn't work out what to look up for that question."
 UNVERIFIED = "I can't answer that reliably from the filings."
@@ -40,8 +42,9 @@ class QueryPlan(BaseModel):
 class GraphConfig:
     """Each flag switches one capability, so an ablation is just a config."""
     filters: bool = True        # restrict text search to the plan's companies and years
-    section_hint: bool = True   # boost the plan's 10-K sections (a hint, never a hard filter)
+    section_hint: bool = True   # also rank within the plan's 10-K sections (a hint, never a hard filter)
     hybrid: bool = True         # add Postgres full-text search, fused with RRF
+    sub_questions: bool = True  # also search the planner's sub-questions (multi-part questions)
     rerank: bool = True         # cross-encoder rerank of the fused candidates
     verify: bool = True         # deterministic number/citation checks, one retry, then abstain
     verify_judge: bool = True   # LLM check of narrative claims inside verify

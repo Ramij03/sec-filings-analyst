@@ -1,7 +1,8 @@
 # SEC Filings Analyst
 
 RAG over SEC 10-K filings that answers with exact numbers and citations. Numbers come from XBRL facts through SQL,
-never from the model; explanations come from retrieved filing text; every answer is verified before it is shown.
+never from the model; explanations come from retrieved filing text; every answer is checked before it is shown
+(what verify covers: README).
 Status, results and how to run: `README.md`. Design: `docs/superpowers/specs/`. Plans: `docs/superpowers/plans/`.
 
 ## Commands
@@ -29,5 +30,6 @@ uv run python -m evals.run_eval --system graph --subset smoke --resume   # real 
   `EMBEDDING_MODEL`, `RERANK_MODEL`). Stand-in models exist only in `tests/fakes.py`, so tests and CI run offline.
 - Test first (red, then green); run the full suite before a commit.
 - Never print `.env` values. Show names only: `sed -E 's/=(.).*$/=\1…/' .env`.
+- One model per role, no fallback chain; the model name picks the provider (`gemini-*`, `claude-*`, else OpenAI).
 - Gemini free tier: about 500 requests per model per day, reset at midnight US Pacific. Evals resume with `--resume`.
 - Changing models, prompts or retrieval changes answers: re-run the evals and update the README results.

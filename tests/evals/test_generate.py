@@ -59,3 +59,20 @@ def test_compare_questions_cover_every_company(seeded_db):
     for seed in range(5):
         items = generate_compare_numeric(seeded_db, n=2, seed=seed)
         assert {ev.ticker for i in items for ev in i.expected_values} == {"AAPL", "JPM"}
+
+
+def test_paraphrases_keep_ground_truth_and_avoid_planner_labels():
+    from evals.generate_paraphrase import generate_paraphrases
+    from evals.golden_schema import GoldenItem, ExpectedValue
+    from filings.metrics import LABELS
+    ev = lambda y: ExpectedValue(ticker="AAPL", metric="net_income", fiscal_year=y, value="1", unit="USD")  # noqa: E731
+    items = [GoldenItem(id="num-a", kind="numeric", question="What was Apple's net income in fiscal 2025?",
+                        expected_values=[ev(2025)]),
+             GoldenItem(id="chg-a", kind="numeric", question="How did Apple's net income change from fiscal 2024 "
+                        "to fiscal 2025?", expected_values=[ev(2024), ev(2025)])]
+    out = generate_paraphrases(items, every=1)
+    assert [i.question for i in out] == ["What did Apple report as its bottom line for FY2025?",
+                                         "By how much did Apple's bottom line move between FY2024 and FY2025?"]
+    assert all(i.kind == "paraphrase" and i.id.startswith("para-") for i in out)
+    assert [i.expected_values for i in out] == [i.expected_values for i in items]
+    assert not any(LABELS["net_income"] in i.question for i in out)

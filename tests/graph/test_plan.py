@@ -83,3 +83,15 @@ def test_model_written_abstain_reason_is_ignored():  # review minor, re-graded
 def test_prompt_year_rules_for_latest_and_growth():  # review I7
     p = planner_prompt(CATALOG)
     assert '"latest" or "most recent": leave fiscal_years empty' in p and "also include the year before" in p
+
+
+def test_not_covered_message_stays_short_with_many_companies():
+    many = {f"T{i:02}": CompanyInfo(f"T{i:02}", f"Company {i}", [2024], 12) for i in range(60)}
+    reason = validate_plan(plan(tickers=["COST"]), many).abstain_reason
+    assert reason.endswith("Company 9 (T09) and 50 more.") and "T10" not in reason
+
+
+def test_too_many_companies_is_refused_with_the_limit():
+    many = {f"T{i}": CompanyInfo(f"T{i}", f"Company {i}", [2025], 12) for i in range(8)}
+    assert validate_plan(plan(tickers=list(many)[:5]), many).abstain_reason is None
+    assert "up to 5 companies" in validate_plan(plan(tickers=list(many)[:6]), many).abstain_reason

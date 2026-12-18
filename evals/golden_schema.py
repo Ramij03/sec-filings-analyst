@@ -17,7 +17,7 @@ class ExpectedValue(BaseModel):
 
 class GoldenItem(BaseModel):
     id: str
-    kind: Literal["numeric", "narrative", "compare", "abstain"]
+    kind: Literal["numeric", "narrative", "compare", "abstain", "paraphrase", "adversarial"]
     question: str
     expected_values: list[ExpectedValue] = []
     gold_chunk_hashes: list[str] = []

@@ -29,7 +29,7 @@ def open_pool() -> ConnectionPool:
 def make_service(conn, pool, responses=(GOOD,), planner=None, settings=SETTINGS, embedder=None,
                  budget=None, limiter=None):
     llm = ScriptedChat(responses=list(responses))
-    deps = Deps(None, llm, planner or fake_planner(metric_plan()), embedder or FakeEmbedder(), None, None,
+    deps = Deps(llm, planner or fake_planner(metric_plan()), embedder or FakeEmbedder(), None, None,
                 catalog(conn))
     svc = AskService(settings, pool, deps, GraphConfig(rerank=False),
                      budget or Budget(10.0, 0.05), limiter or RateLimiter(100, 1000))

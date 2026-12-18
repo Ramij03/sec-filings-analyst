@@ -1,7 +1,9 @@
 """Turn SEC companyfacts JSON into one annual value per canonical metric and fiscal year."""
+import re
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
+from html import unescape
 
 from filings.ingest.edgar_client import FilingRef
 
@@ -9,17 +11,19 @@ from filings.ingest.edgar_client import FilingRef
 METRICS: dict[str, tuple[str, list[str]]] = {
     "revenue": ("USD", ["Revenues",  # total line; contract revenue can exclude e.g. Walmart's membership income
                         "RevenueFromContractWithCustomerExcludingAssessedTax",
-                        "SalesRevenueNet", "RevenuesNetOfInterestExpense"]),
+                        "SalesRevenueNet", "RevenuesNetOfInterestExpense",
+                        "RevenueFromContractWithCustomerIncludingAssessedTax"]),
     "cost_of_revenue": ("USD", ["CostOfRevenue", "CostOfGoodsAndServicesSold"]),
     "gross_profit": ("USD", ["GrossProfit"]),
     "operating_income": ("USD", ["OperatingIncomeLoss"]),
-    "net_income": ("USD", ["NetIncomeLoss"]),
+    "net_income": ("USD", ["NetIncomeLoss", "ProfitLoss"]),
     "eps_diluted": ("USD/shares", ["EarningsPerShareDiluted"]),
     "r_and_d": ("USD", ["ResearchAndDevelopmentExpense"]),
     "sga": ("USD", ["SellingGeneralAndAdministrativeExpense"]),
     "total_assets": ("USD", ["Assets"]),
     "total_liabilities": ("USD", ["Liabilities"]),
-    "stockholders_equity": ("USD", ["StockholdersEquity"]),
+    "stockholders_equity": ("USD", ["StockholdersEquity",
+                                    "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"]),
     "cash": ("USD", ["CashAndCashEquivalentsAtCarryingValue"]),
     "long_term_debt": ("USD", ["LongTermDebtNoncurrent", "LongTermDebt"]),
     "operating_cash_flow": ("USD", ["NetCashProvidedByUsedInOperatingActivities"]),
@@ -56,6 +60,31 @@ def fiscal_year_map(company_facts: dict, filings: list[FilingRef]) -> dict[date,
     return {f.period_end: fy_by_accn[f.accession] for f in filings if f.accession in fy_by_accn}
 
 
+def align_fiscal_years(fy_map: dict[date, int], texts: dict[date, str]) -> dict[date, int]:
+    """One naming rule for all of a company's years. Filers sometimes mislabel `fy` (Salesforce marks both January 2025
+    and January 2026 as 2025), so when the labels disagree with each other the filings' own "fiscal 2026" wording picks
+    between naming a year by its end year and by the year before. Consistent labels are trusted;
+    a lone label has nothing to agree with, so the wording decides there too."""
+    def base(end: date) -> int:
+        return (end - timedelta(days=7)).year  # 52/53-week years may end in the first days of January
+
+    if len(fy_map) != 1 and len({base(end) - fy for end, fy in fy_map.items()}) < 2:
+        return fy_map
+    votes = [sum(len(re.findall(rf"fiscal\s+(?:year\s+)?{base(end) - back}\b", unescape(texts.get(end, "")), re.IGNORECASE))
+                 for end in fy_map) for back in (0, 1)]
+    if len(fy_map) == 1 and not any(votes):
+        return fy_map
+    # every filing also discusses the prior year, so the end year needs only half its mentions (CrowdStrike 107:108,
+    # Home Depot, which names years by their start, 24:632)
+    back = int(votes[0] < votes[1] / 2)
+    return {end: base(end) - back for end in fy_map}
+
+
+# Wider definitions (minority owners' share, sales taxes): where they differ from a usual tag, they only fill its gaps.
+LAST_RESORT = {"ProfitLoss", "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest",
+               "RevenueFromContractWithCustomerIncludingAssessedTax"}
+
+
 def companyfacts_tags(company_facts: dict) -> dict:
     return company_facts.get("facts", {}).get("us-gaap", {})
 
@@ -70,7 +99,9 @@ def _qualifies(e: dict, fy_map: dict[date, int]) -> bool:
 
 
 def extract_annual_facts(company_facts: dict, cik: str, fy_map: dict[date, int]) -> tuple[list[Fact], list[str]]:
-    """Return (facts, gaps). Tags are chosen per year (companies switch tags over time).
+    """Return (facts, gaps). One tag per metric where possible: the tag covering the most years wins (ties: priority
+    order), so changes compare like with like; a year it lacks is filled from the next tag that has it (fetch_metrics
+    then refuses to compute a change across the two tags).
 
     Gaps: "metric" when no year has a value, "metric FY2023" when only that year is missing.
     Restatements: the latest filed value wins.
@@ -78,16 +109,23 @@ def extract_annual_facts(company_facts: dict, cik: str, fy_map: dict[date, int])
     tags = companyfacts_tags(company_facts)
     facts, gaps = [], []
     for metric, (unit, candidates) in METRICS.items():
-        found: dict[date, tuple[str, dict]] = {}
-        for tag in candidates:  # priority order: a year keeps the first tag that has it
+        by_tag: dict[str, dict[date, dict]] = {}
+        for tag in candidates:
             for e in tags.get(tag, {}).get("units", {}).get(unit, []):
                 if not _qualifies(e, fy_map):
                     continue
-                end = date.fromisoformat(e["end"])
-                if end in found and found[end][0] != tag:
-                    continue
-                if end not in found or e["filed"] > found[end][1]["filed"]:
-                    found[end] = (tag, e)
+                end, seen = date.fromisoformat(e["end"]), by_tag.setdefault(tag, {})
+                if end not in seen or e["filed"] > seen[end]["filed"]:
+                    seen[end] = e
+
+        def differs(tag: str) -> bool:
+            return tag in LAST_RESORT and any(e["val"] != by_tag[usual][end]["val"] for usual in by_tag.keys() - LAST_RESORT
+                                              for end, e in by_tag[tag].items() if end in by_tag[usual])
+
+        found: dict[date, tuple[str, dict]] = {}
+        for tag in sorted(by_tag, key=lambda t: (differs(t), -len(by_tag[t]), candidates.index(t))):
+            for end, e in by_tag[tag].items():
+                found.setdefault(end, (tag, e))
         if not found:
             gaps.append(metric)
             continue

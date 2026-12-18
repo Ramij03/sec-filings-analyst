@@ -73,6 +73,29 @@ def test_vector_search_returns_k_beyond_default_ef_search_and_filters(db):
     assert [h.score for h in hits] == sorted((h.score for h in hits), reverse=True)
 
 
+def test_vector_search_widens_hnsw_on_autocommit_connection(db):
+    """The serving pool is autocommit: transaction-local settings must still reach the search query."""
+    import psycopg
+    from pgvector.psycopg import register_vector
+    from tests.conftest import TEST_DB
+
+    ingest(["AAPL"], 1, FakeEdgar(), FakeEmbedder(), db)
+    db.commit()
+    seen = []
+
+    class Recording(psycopg.Connection):  # notes the settings in force when the search query itself runs
+        def execute(self, query, params=None, **kw):
+            if "with hits" in str(query):
+                seen.append((super().execute("select current_setting('hnsw.ef_search', true)").fetchone()[0],
+                             super().execute("select current_setting('hnsw.iterative_scan', true)").fetchone()[0]))
+            return super().execute(query, params, **kw)
+
+    with Recording.connect(TEST_DB, autocommit=True) as ac:
+        register_vector(ac)
+        vector_search(ac, FakeEmbedder().embed(["anything"])[0], k=60)
+    assert seen == [("60", "relaxed_order")]
+
+
 class OtherModel(FakeEmbedder):
     name = "fake-embedder-v2"
 
@@ -88,3 +111,11 @@ def test_changing_embedding_model_reembeds_and_search_uses_current_model(db):
     db.execute("update chunks set embedding_model = 'old' where ctid in (select ctid from chunks limit 3)")
     hits = vector_search(db, v2.embed(["supply chain"])[0], k=before, embedding_model=v2.name)
     assert len(hits) == before - 3
+
+
+def test_reingest_removes_facts_stored_under_a_wrong_year(db):
+    ingest(["AAPL"], 3, FakeEdgar(), FakeEmbedder(), db)
+    before = db.execute("select count(*) from facts").fetchone()[0]
+    db.execute("update facts set fiscal_year = 1999 where fiscal_year = 2024")  # as if the year had been mislabelled
+    ingest(["AAPL"], 3, FakeEdgar(), FakeEmbedder(), db)
+    assert db.execute("select count(*), count(*) filter (where fiscal_year = 1999) from facts").fetchone() == (before, 0)

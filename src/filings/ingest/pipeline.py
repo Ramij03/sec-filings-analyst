@@ -11,7 +11,7 @@ from filings.ingest.chunking import chunk_sections
 from filings.ingest.edgar_client import EdgarClient, ten_k_filings
 from filings.ingest.embed import Embedder
 from filings.ingest.sections import split_items
-from filings.ingest.xbrl import extract_annual_facts, fiscal_year_map
+from filings.ingest.xbrl import align_fiscal_years, extract_annual_facts, fiscal_year_map
 
 log = logging.getLogger(__name__)
 
@@ -36,17 +36,20 @@ def _ingest_ticker(ticker: str, years: int, client: EdgarClient, embedder: Embed
     if len(filings) < years:
         warnings.append(f"found {len(filings)} of {years} 10-K filings")
     company_facts = client.company_facts(cik)
-    fy_map = fiscal_year_map(company_facts, filings)
+    docs = {ref.accession: client.get_document(ref.url) for ref in filings}
+    fy_map = align_fiscal_years(fiscal_year_map(company_facts, filings),
+                                {ref.period_end: docs[ref.accession] for ref in filings})
     facts, missing = extract_annual_facts(company_facts, cik, fy_map)
 
     queries.upsert_company(conn, cik, ticker.strip().upper(), name, filings[0].period_end.month)
     for ref in filings:
         queries.upsert_filing(conn, ref, fy_map.get(ref.period_end))
+    queries.delete_facts(conn, cik, [ref.period_end for ref in filings])  # a corrected year or tag leaves no stale row
     n_facts = queries.upsert_facts(conn, facts)
 
     n_chunks = 0
     for ref in filings:
-        chunks = chunk_sections(split_items(client.get_document(ref.url)), ref.accession)
+        chunks = chunk_sections(split_items(docs[ref.accession]), ref.accession)
         hashes = [c.content_hash for c in chunks]
         queries.delete_stale_chunks(conn, ref.accession, hashes, embedder.name)
         known = queries.existing_chunk_hashes(conn, hashes)

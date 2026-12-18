@@ -27,6 +27,7 @@ class Answer:
     metrics_table: list[dict] = field(default_factory=list)
     models: list[str] = field(default_factory=list)  # models that actually served the calls
     issues: list[str] = field(default_factory=list)  # graph only: verify issues of the last attempt
+    notes: list[str] = field(default_factory=list)   # graph only: checks that could not run (e.g. judge outage)
 
 
 def answer_to_dict(a: Answer) -> dict:

@@ -19,8 +19,14 @@ def _load(monkeypatch, **env):
 
 
 def test_judge_model_defaults_to_chat_model(monkeypatch):
-    s = _load(monkeypatch, CHAT_MODEL="m1,m2")
-    assert s.judge_model == "m1,m2"
+    s = _load(monkeypatch, CHAT_MODEL="m1")
+    assert s.judge_model == "m1"
+
+
+@pytest.mark.parametrize("name", ["CHAT_MODEL", "JUDGE_MODEL"])
+def test_model_lists_are_rejected(monkeypatch, name):
+    with pytest.raises(RuntimeError, match=name):
+        _load(monkeypatch, **{name: "m1,m2"})
 
 
 @pytest.mark.parametrize("missing", sorted(REQUIRED))

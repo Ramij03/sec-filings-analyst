@@ -46,7 +46,7 @@ def build_service():
     from filings.db.connection import connect
     from filings.db.migrate import migrate
     from filings.db.queries import spent_since
-    from filings.graph.graph import make_deps, with_conn
+    from filings.graph.graph import make_deps
     from filings.graph.state import GraphConfig
 
     from filings.api.logs import setup_logging
@@ -58,7 +58,7 @@ def build_service():
     conn.close()
     pool = make_pool(s.database_url, max_size=s.max_concurrent + 2)
     with pool.connection() as conn:
-        deps = with_conn(make_deps(s, cfg, conn, serving=True), None)  # each request borrows its own connection
+        deps = make_deps(s, cfg, conn, serving=True)  # each request borrows its own connection
         spent = spent_since(conn, utc_midnight())
     if s.daily_spend_cap_usd > 0 and s.price_input_per_mtok == 0 and s.price_output_per_mtok == 0:
         log.warning("spend_cap_inactive: PRICE_INPUT_PER_MTOK and PRICE_OUTPUT_PER_MTOK are 0, so the daily cap "

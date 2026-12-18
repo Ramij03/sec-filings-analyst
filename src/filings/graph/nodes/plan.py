@@ -5,8 +5,8 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.runnables import Runnable
 
 from filings.db.queries import CompanyInfo
-from filings.graph.state import (DERIVED, NO_COMPANY, OUT_OF_SCOPE, UNKNOWN_COMPANY, UNPARSEABLE, YEAR_RANGE,
-                                 QueryPlan)
+from filings.graph.state import (DERIVED, MAX_COMPANIES, NO_COMPANY, OUT_OF_SCOPE, TOO_MANY, UNKNOWN_COMPANY,
+                                 UNPARSEABLE, YEAR_RANGE, QueryPlan)
 from filings.metrics import LABELS
 
 SECTIONS = "1 business, 1A risk factors, 7 MD&A (results and what drove them), 7A market risk, 8 financial statements"
@@ -26,17 +26,18 @@ Metrics (use these exact names): {metrics}
 10-K sections: {SECTIONS}
 
 Rules:
-- tickers: the companies the question is about. Users write names ("Apple", "Google", "Facebook"); map them to the tickers above. If the question is about a company not listed, put its usual ticker anyway.
+- tickers: the companies the question is about. Users write names ("Apple", "Google", "Facebook"); map them to the tickers above. If the question is about a company not listed, put its usual ticker anyway, or its name if it has none (OPENAI).
 - fiscal_years: explicit years only. "latest" or "most recent": leave fiscal_years empty (the newest year every company has is used). For growth or change "in fiscal Y", also include the year before (Y-1 and Y). "last three years" = the newest three. If the question names no year, leave it empty.
 - intent: metric (figures for one company and year), compare (figures across companies or years), narrative (explanations, drivers, risks, strategy, and operating details such as production volumes, segments, taxes or headcount), out_of_scope (only forecasts, investment advice, stock prices or personal information).
-- A company not listed is not out_of_scope: put its ticker; the system tells the user which companies are covered.
+- A company not listed is not out_of_scope: put its ticker or name; the system tells the user which companies are covered.
 - metrics: every canonical metric needed; empty for narrative questions.
 - sections: the 10-K items most likely to hold the answer.
 - sub_questions: up to 3 short search queries, only if the question has several distinct parts."""
 
 
 def validate_plan(plan: QueryPlan, catalog: dict[str, CompanyInfo]) -> QueryPlan:
-    names = ", ".join(f"{c.name} ({t})" for t, c in sorted(catalog.items()))
+    listed = [f"{c.name} ({t})" for t, c in sorted(catalog.items())]
+    names = ", ".join(listed[:10]) + (f" and {len(listed) - 10} more" if len(listed) > 10 else "")
     p = plan.model_copy(update={"tickers": list(dict.fromkeys(t.strip().upper() for t in plan.tickers if t.strip())),
                                 "abstain_reason": None})  # only code sets this; a model-written "N/A" must not reach users
 
@@ -50,6 +51,8 @@ def validate_plan(plan: QueryPlan, catalog: dict[str, CompanyInfo]) -> QueryPlan
         return abstain(OUT_OF_SCOPE)
     if not p.tickers:
         return abstain(NO_COMPANY.format(names=names))
+    if len(p.tickers) > MAX_COMPANIES:
+        return abstain(TOO_MANY)
     years = sorted(set(p.fiscal_years))
     if not years:  # latest year every requested company has
         common = set.intersection(*(set(catalog[t].years) for t in p.tickers))

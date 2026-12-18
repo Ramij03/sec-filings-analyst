@@ -1,11 +1,16 @@
-import pytest
 from dataclasses import replace
 
+import pytest
 from langchain_anthropic import ChatAnthropic
+from langchain_core.runnables import RunnableLambda
 from langchain_openai import ChatOpenAI
 
 from filings.config import Settings
-from filings.llm import build_chain
+from filings.llm import _model
+
+
+def build_chain(settings):
+    return _model(settings.chat_model, settings, serving=False)
 
 BASE = Settings("db", "", "", "gpt-6-luna", "text-embedding-3-small", 1536, 0.0, 0.0)
 
@@ -25,34 +30,16 @@ def test_claude_model_gets_no_temperature(monkeypatch):
 from langchain_core.language_models.fake_chat_models import FakeListChatModel  # noqa: E402
 from langchain_google_genai import ChatGoogleGenerativeAI  # noqa: E402
 
-from filings.llm import with_fallbacks  # noqa: E402
-
-GEMINI_CHAIN = "gemini-3.5-flash-lite, gemini-3.1-flash-lite ,gemini-2.5-flash-lite"
-
 
 class QuotaExhausted(FakeListChatModel):
     def _call(self, *args, **kwargs):
         raise RuntimeError("429 RESOURCE_EXHAUSTED: quota exceeded")
 
 
-def test_next_model_answers_when_first_is_out_of_quota():
-    llm = with_fallbacks([QuotaExhausted(responses=["x"]), FakeListChatModel(responses=["from backup"])])
-    assert llm.invoke("hi").content == "from backup"
-
-
-def test_gemini_chain_in_configured_order(monkeypatch):
+def test_gemini_model_is_one_plain_model(monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "test")
-    llm = build_chain(replace(BASE, chat_model=GEMINI_CHAIN))
-    models = [llm.runnable, *llm.fallbacks]
-    assert all(isinstance(m, ChatGoogleGenerativeAI) for m in models)
-    assert [m.model.removeprefix("models/") for m in models] == \
-        ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-2.5-flash-lite"]
-    assert all(m.max_retries <= 1 for m in models)  # out of quota: move on instead of retrying
-
-
-def test_single_model_is_not_wrapped(monkeypatch):
-    monkeypatch.setenv("GEMINI_API_KEY", "test")
-    assert isinstance(build_chain(replace(BASE, chat_model="gemini-3.5-flash-lite")), ChatGoogleGenerativeAI)
+    llm = build_chain(replace(BASE, chat_model="gemini-3.5-flash-lite"))
+    assert isinstance(llm, ChatGoogleGenerativeAI) and llm.model.removeprefix("models/") == "gemini-3.5-flash-lite"
 
 
 from filings.llm import patient  # noqa: E402
@@ -91,7 +78,7 @@ def test_patient_does_not_wait_on_daily_quota():
     assert slept == []
 
 
-def test_structured_model_builds_one_structured_runnable_per_model(monkeypatch):
+def test_structured_model_wraps_the_chat_model(monkeypatch):
     from pydantic import BaseModel
     from filings import llm as llm_mod
 
@@ -106,16 +93,16 @@ def test_structured_model_builds_one_structured_runnable_per_model(monkeypatch):
             return FakeListChatModel(responses=["x"])
 
     monkeypatch.setattr(llm_mod, "_one", lambda m, **kw: Fake(responses=[m]))
-    llm_mod.structured_model(replace(BASE, chat_model="m1, m2"), Schema)
-    assert calls == [("m1", Schema, True), ("m2", Schema, True)]
+    llm_mod.structured_model(replace(BASE, chat_model="m1"), Schema)
+    assert calls == [("m1", Schema, True)]
 
 
-def test_judge_model_chain_built_from_judge_setting(monkeypatch):
+def test_judge_model_built_from_judge_setting(monkeypatch):
     from filings import llm as llm_mod
     built = []
     monkeypatch.setattr(llm_mod, "_one", lambda m, **kw: built.append(m) or FakeListChatModel(responses=["ok"]))
-    llm_mod.judge_model(replace(BASE, chat_model="a", judge_model="j1,j2"))
-    assert built == ["j1", "j2"]
+    llm_mod.judge_model(replace(BASE, chat_model="a", judge_model="j1"))
+    assert built == ["j1"]
 
 
 def test_serving_chain_does_not_wait(monkeypatch):
@@ -132,15 +119,51 @@ def test_serving_models_are_capped_and_give_up_fast(monkeypatch):
     for k in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY"):
         monkeypatch.setenv(k, "test")
     s = replace(BASE, max_output_tokens=321, request_timeout_s=60)
-    gpt = chat_model(s, serving=True)
-    assert (gpt.max_tokens, gpt.request_timeout, gpt.max_retries) == (321, 20, 0)
-    claude = chat_model(replace(s, chat_model="claude-sonnet-5-5"), serving=True)
-    assert (claude.max_tokens, claude.default_request_timeout, claude.max_retries) == (321, 20, 0)
-    gemini = chat_model(replace(s, chat_model="gemini-3.5-flash-lite"), serving=True)
-    assert (gemini.max_output_tokens, gemini.timeout, gemini.max_retries) == (321, 20, 0)
+    gpt = _model(s.chat_model, s, serving=True)
+    assert (gpt.max_tokens, gpt.request_timeout, gpt.max_retries) == (321, 12, 0)
+    claude = _model(replace(s, chat_model="claude-sonnet-5-5").chat_model, replace(s, chat_model="claude-sonnet-5-5"), serving=True)
+    assert (claude.max_tokens, claude.default_request_timeout, claude.max_retries) == (321, 12, 0)
+    gemini = _model(replace(s, chat_model="gemini-3.5-flash-lite").chat_model, replace(s, chat_model="gemini-3.5-flash-lite"), serving=True)
+    assert (gemini.max_output_tokens, gemini.timeout, gemini.max_retries) == (321, 12, 0)
 
 
 def test_eval_chain_keeps_plan_2_settings(monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "test")
     llm = build_chain(replace(BASE, max_output_tokens=321))
     assert llm.max_tokens is None and llm.request_timeout == 60 and llm.max_retries == 3
+
+
+def test_serving_retries_an_overloaded_model_briefly_and_nothing_else():
+    from filings.llm import brisk
+
+    def failing(errors):
+        calls, waits = [], []
+
+        def call(inp):
+            calls.append(inp)
+            if errors:
+                raise RuntimeError(errors.pop(0))
+            return "ok"
+        return brisk(RunnableLambda(call), sleep=waits.append), calls, waits
+
+    busy = "503 UNAVAILABLE. This model is currently experiencing high demand"
+    llm, calls, waits = failing([busy, busy])
+    assert llm.invoke("q") == "ok" and len(calls) == 3 and sum(waits) <= 3
+    for errors, tries in (([busy] * 3, 3), (["read timeout"], 1), (["429 RESOURCE_EXHAUSTED"], 1)):
+        llm, calls, _ = failing(errors)
+        with pytest.raises(RuntimeError):
+            llm.invoke("q")
+        assert len(calls) == tries
+
+
+def test_serving_does_not_retry_once_the_failed_call_was_slow():
+    from filings.llm import brisk
+    calls, now = [], [0.0]
+
+    def slow(inp):
+        calls.append(inp)
+        now[0] += 11
+        raise RuntimeError("503 UNAVAILABLE")
+    with pytest.raises(RuntimeError):
+        brisk(RunnableLambda(slow), sleep=lambda s: None, clock=lambda: now[0]).invoke("q")
+    assert len(calls) == 1

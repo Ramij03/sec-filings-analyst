@@ -53,10 +53,9 @@ def test_cohere_empty_input_makes_no_call():
     assert cohere(lambda req: pytest.fail("no call expected")).score("q", []) == []
 
 
-def test_cohere_outage_keeps_the_fused_order(caplog):
-    with caplog.at_level(logging.WARNING, logger="filings.retrieval.rerank"):
-        scores = cohere(lambda req: httpx.Response(503)).score("q", ["a", "b", "c"])
-    assert scores[0] > scores[1] > scores[2] and "rerank_failed" in caplog.text
+def test_cohere_outage_raises():  # retrieve_text decides the fallback, for every reranker alike
+    with pytest.raises(httpx.HTTPError):
+        cohere(lambda req: httpx.Response(503)).score("q", ["a", "b", "c"])
 
 
 def test_make_reranker_routes_cohere(monkeypatch):
