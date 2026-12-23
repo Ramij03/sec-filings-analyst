@@ -8,6 +8,10 @@ through retrieval. Every change is measured against a golden question set.
 > web page and container (Plans 3–4) are built and evaluated. Not yet hosted: production runs on paid model keys.
 > Design: [`docs/superpowers/specs/2026-12-16-sec-filings-analyst-design.md`](docs/superpowers/specs/2026-12-16-sec-filings-analyst-design.md)
 
+![Home page: ask a question in plain English about the 10-K filings of 100 large US companies](docs/images/home.webp)
+
+![Companies page: pick up to 5 companies and compare their reported figures by fiscal year](docs/images/companies.webp)
+
 ## Local setup
 
 ```bash
