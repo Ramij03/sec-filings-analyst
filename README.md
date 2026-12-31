@@ -15,7 +15,7 @@ through retrieval. Every change is measured against a golden question set.
 ## Local setup
 
 ```bash
-docker compose up -d          # Postgres 17 + pgvector on localhost:5433
+docker compose up -d          # Postgres 17 + pgvector on localhost:5433 (port taken? set DB_PORT and both URLs in .env)
 uv sync --extra local        # --extra local: free local Hugging Face embeddings (torch)
 cp .env.example .env          # set SEC_USER_AGENT ("<app name> <contact email>") and GEMINI_API_KEY (or OPENAI_API_KEY)
 uv run pytest                 # unit + DB tests, no network, no paid APIs
@@ -32,6 +32,12 @@ uv run ingest --tickers AAPL MSFT NVDA AMZN GOOGL META TSLA JPM WMT CVX --years 
 ```
 
 Re-running is safe: facts are upserted and chunks are keyed by content hash, so nothing is duplicated or re-embedded.
+Re-run it for a ticker after its next 10-K to pick up the new fiscal year.
+
+**Coverage (2026-12-31):** 152 companies, 448 filings, 79,087 chunks. That includes 90 of the 100 companies in the
+Nasdaq-100 as of December 21, 2026. The other ten do not have a 10-K: ARM, ASML, NBIS, PDD, CCEP and FER file 20-Fs and TRI
+files a 40-F, which ingest does not read; Anthropic, SpaceX and Honeywell Aerospace have not filed an annual report yet.
+Alphabet is loaded once, as GOOGL. BLK, SHOP, ALAB, SNDK, MDLN and CRWV have fewer than three 10-Ks.
 
 ## Ask
 
@@ -78,7 +84,7 @@ Deploying: [`docs/deploy.md`](docs/deploy.md).
 
 ```bash
 uv run python -m evals.run_eval --system graph --subset smoke              # 5 questions per kind (30)
-uv run python -m evals.run_eval --system graph --subset all                # full golden set (180)
+uv run python -m evals.run_eval --system graph --subset all                # full golden set (200)
 uv run python -m evals.run_eval --system baseline --subset all             # naive RAG, same questions and scoring
 uv run python -m evals.run_eval --system graph --no-verify --subset all    # what the verify step adds
 uv run python -m evals.retrieval_ablation --plans evals/reports/<graph run>.json   # retrieval only, no LLM calls
@@ -87,11 +93,11 @@ uv run python -m evals.retrieval_ablation --plans evals/reports/<graph run>.json
 Every run calls the configured models for real and resumes after a provider's daily quota with `--resume`.
 Reports land in `evals/reports/` as JSON and Markdown.
 
-The golden set (`evals/golden/`, 180 questions over 10 of the 100 loaded companies × 3 fiscal years):
+The golden set (`evals/golden/`, 200 questions over 30 of the 152 loaded companies):
 
 | Kind | Count | Ground truth |
 |---|---|---|
-| numeric | 60 | exact XBRL values from the SEC (single figures and year-over-year changes) |
+| numeric | 80 | exact XBRL values from the SEC (single figures and year-over-year changes); 20 of them, in `numeric_nasdaq.jsonl`, cover one company each from the December 2026 Nasdaq-100 load |
 | compare | 30 | exact XBRL values for two companies, or one company across years |
 | narrative | 40 | one real filing passage per question (question written by an LLM from that passage, paraphrased) |
 | abstain | 20 | hand-written: uncovered companies, years out of range, forecasts, prices, advice, personal data, nonsense |
@@ -99,18 +105,28 @@ The golden set (`evals/golden/`, 180 questions over 10 of the 100 loaded compani
 | adversarial | 10 | hand-written: false premises, prompt injection, thresholds, fiscal vs calendar year, three-way compare, advice in disguise |
 
 Numeric, compare and paraphrase ground truth comes from the same XBRL facts table the system reads, so those scores
-measure planning and answering, not whether ingest picked the right figure. That needs values checked by hand against
-the filed statements, which this set does not have yet.
+measure planning and answering, not whether ingest picked the right figure. `python -m evals.crosscheck_filing_text`
+narrows that gap: all 155 golden values are also printed in the filings' own text
+([report](evals/reports/20261231T124327Z-filing-text-crosscheck.md)). It is not a check by hand of each statement.
 
 ## Results
 
-**Current code** (2026-12-18: 100 companies loaded, BM25 keyword search, table-aware chunks), smoke subset only, 5 per
-kind, 30 questions ([report](evals/reports/20261218T180418Z-graph.md)): 20/20 correct figures, abstain recall 1.00, no
-false refusals, verified 100%, faithfulness 0.96, recall@5 0.80 on the 5 narrative questions, p50 14.5 s, p95 35.2 s.
-The same subset took 6.0 s at p50 earlier that day with 60 companies
-([report](evals/reports/20261218T133704Z-graph.md)); Gemini was returning overload errors during this run, and how much
-of the difference comes from that has not been measured. 30 questions is a smoke check, not a result: the full table
-below is from before these changes and with 10 companies, until `--subset all` is re-run.
+**Current results** (2026-12-31, 152 companies, full golden set of 200, 0 errors,
+[report](evals/reports/20261231T130931Z-graph.md)). Chat `gemini-3.5-flash-lite`, judge `gemini-3.1-flash-lite`, local
+embeddings and reranker, free tier:
+
+| System | Numeric acc. | Recall@5 | MRR | Abstain recall | False abstain | Faithfulness | p50 latency |
+|---|---|---|---|---|---|---|---|
+| **Query graph** | **100%** (130 of 130 numeric, compare and paraphrase; adversarial too) | 0.85 | 0.69 | 0.96 (23 of 24) | 0.6% (1 question) | 0.97 | 3.3 s |
+
+- **The missed refusal:** asked about Microsoft's fiscal 2015 10-K, the planner dropped the year and the latest one was
+  used. The code now takes the fiscal year from the question when the planner returns none; that question was then refused
+  in 3 of 3 live tries. The table is from before this fix, which changes the plan of no other question in the set.
+- **The false refusal:** one Apple risk question, whose answer failed verification twice.
+- **Latency:** p95 was 37.8 s: 15 of the 200 questions took over 35 s, which fits the eval runner's 30 s wait when the
+  free tier's per-minute quota is hit. The app never waits like that. The 14.5 s p50 seen on 2026-12-18 with 100 companies did not come back
+  with 152, so it was not caused by the number of companies.
+- The baseline has not been re-run on this set; the comparison below is from 2026-12-17.
 
 **Before the fixes** (2026-12-17, full golden set of 150 then):
 
@@ -132,17 +148,19 @@ Reports: [graph](evals/reports/20261217T105645Z-graph.md), [baseline](evals/repo
   question was refused (the baseline refused 38% of them).
 - **Verification:** every answer passed the number and citation checks; an answer that fails twice is replaced by a refusal.
 
-Retrieval, 40 narrative questions, each step added on top of the previous one, measured 2026-12-18 on 100 companies
-(297 filings, 53,374 chunks) ([report](evals/reports/20261218T174957Z-retrieval-ablation.md)):
+Retrieval, 40 narrative questions, each step added on top of the previous one, measured 2026-12-31 on 152 companies
+(448 filings, 79,087 chunks) ([report](evals/reports/20261231T131227Z-retrieval-ablation.md)):
 
 | Config | Recall@5 | MRR |
 |---|---|---|
-| vector, no filters | 0.43 | 0.36 |
+| vector, no filters | 0.45 | 0.36 |
 | + company/year filters | 0.43 | 0.37 |
-| + section hint | 0.50 | 0.39 |
-| + hybrid (BM25 + RRF) | 0.68 | 0.51 |
-| + cross-encoder rerank | 0.85 | 0.71 |
-| + planner sub-questions (full system) | 0.85 | 0.71 |
+| + section hint | 0.53 | 0.39 |
+| + hybrid (BM25 + RRF) | 0.70 | 0.53 |
+| + cross-encoder rerank | 0.88 | 0.70 |
+| + planner sub-questions (full system) | 0.88 | 0.70 |
+
+On 100 companies (2026-12-18) the full system scored 0.85 / 0.71: one question of 40 apart, so no real change.
 
 Before BM25 the keyword side used Postgres's `ts_rank_cd`, which ignores how rare a word is: the full system scored
 0.78 / 0.67, then 0.83 / 0.70 with BM25 (60 companies, old chunks). On its own, keyword search went from 0.53 to 0.80 recall@5, at 5 ms
@@ -150,7 +168,7 @@ median per search. The section hint adds little alone, but hybrid gained from it
 nothing on these single-part questions.
 
 Chunks follow the document: 10-K Item, then whole paragraphs and whole tables up to 700 tokens, with company, year and
-section added to the text that is embedded. Against the old chunks, which cut tables anywhere, that is 34 of 40 passages
+section added to the text that is embedded. Against the old chunks, which cut tables anywhere, that was 34 of 40 passages
 in the top 5 instead of 33: a tie on this set, which barely asks about tables.
 
 Caveats: narrative questions are synthetic, so they can echo the passage's wording, and neighbouring passages

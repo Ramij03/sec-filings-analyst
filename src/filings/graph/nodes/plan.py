@@ -1,5 +1,6 @@
 """plan: one structured LLM call, then deterministic checks against what is actually ingested."""
 import calendar
+import re
 
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.runnables import Runnable
@@ -10,6 +11,8 @@ from filings.graph.state import (DERIVED, MAX_COMPANIES, NO_COMPANY, OUT_OF_SCOP
 from filings.metrics import LABELS
 
 SECTIONS = "1 business, 1A risk factors, 7 MD&A (results and what drove them), 7A market risk, 8 financial statements"
+
+FISCAL_YEAR = re.compile(r"\b(?:fiscal(?:\s+year)?|FY)\s*((?:19|20)\d\d)\b", re.IGNORECASE)
 
 
 def planner_prompt(catalog: dict[str, CompanyInfo]) -> str:
@@ -69,4 +72,7 @@ def plan_question(question: str, planner: Runnable, catalog: dict[str, CompanyIn
     parsed = out.get("parsed") if isinstance(out, dict) else None
     if parsed is None or out.get("parsing_error") is not None:
         return QueryPlan(tickers=[], fiscal_years=[], intent="out_of_scope", abstain_reason=UNPARSEABLE)
+    if not parsed.fiscal_years:  # the model sometimes drops a year it has no filing for: never answer with the latest instead
+        years = [int(y) for y in FISCAL_YEAR.findall(question)]
+        parsed = parsed.model_copy(update={"fiscal_years": years})
     return validate_plan(parsed, catalog)

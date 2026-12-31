@@ -18,15 +18,17 @@ METRICS: dict[str, tuple[str, list[str]]] = {
     "operating_income": ("USD", ["OperatingIncomeLoss"]),
     "net_income": ("USD", ["NetIncomeLoss", "ProfitLoss", "NetIncomeLossAvailableToCommonStockholdersBasic"]),
     "eps_diluted": ("USD/shares", ["EarningsPerShareDiluted"]),
-    "r_and_d": ("USD", ["ResearchAndDevelopmentExpense"]),
+    "r_and_d": ("USD", ["ResearchAndDevelopmentExpense", "ResearchAndDevelopmentExpenseExcludingAcquiredInProcessCost",
+                        "ResearchAndDevelopmentExpenseSoftwareExcludingAcquiredInProcessCost"]),
     "sga": ("USD", ["SellingGeneralAndAdministrativeExpense"]),
     "total_assets": ("USD", ["Assets"]),
     "total_liabilities": ("USD", ["Liabilities"]),
     "stockholders_equity": ("USD", ["StockholdersEquity",
                                     "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"]),
     "cash": ("USD", ["CashAndCashEquivalentsAtCarryingValue"]),
-    "long_term_debt": ("USD", ["LongTermDebtNoncurrent", "LongTermDebt"]),
-    "operating_cash_flow": ("USD", ["NetCashProvidedByUsedInOperatingActivities"]),
+    "long_term_debt": ("USD", ["LongTermDebtNoncurrent", "LongTermDebt", "LongTermDebtAndCapitalLeaseObligations"]),
+    "operating_cash_flow": ("USD", ["NetCashProvidedByUsedInOperatingActivities",
+                                    "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations"]),
     "capex": ("USD", ["PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsToAcquireProductiveAssets"]),
 }
 ANNUAL_DAYS = range(350, 381)  # covers 52/53-week fiscal years
@@ -82,11 +84,15 @@ def align_fiscal_years(fy_map: dict[date, int], texts: dict[date, str]) -> dict[
     return {end: base(end) - back for end in fy_map.keys() | texts.keys()}  # also a filing the SEC gave no label
 
 
-# Other definitions (minority owners' share, after preferred dividends, sales taxes): where they differ from a usual
+# Other definitions (minority owners' share, after preferred dividends, sales taxes, finance leases): where they differ from a usual
 # tag, they only fill its gaps.
 LAST_RESORT = {"ProfitLoss", "NetIncomeLossAvailableToCommonStockholdersBasic",
                "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest",
-               "RevenueFromContractWithCustomerIncludingAssessedTax"}
+               "RevenueFromContractWithCustomerIncludingAssessedTax",
+               "ResearchAndDevelopmentExpenseExcludingAcquiredInProcessCost",
+               "ResearchAndDevelopmentExpenseSoftwareExcludingAcquiredInProcessCost",
+               "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations",
+               "LongTermDebtAndCapitalLeaseObligations"}
 
 
 def companyfacts_tags(company_facts: dict) -> dict:
@@ -102,13 +108,20 @@ def _qualifies(e: dict, fy_map: dict[date, int]) -> bool:
     return True  # instant (balance sheet) fact
 
 
+def _rounds(later: float, exact: float) -> bool:
+    """A later filing can tag "$42.2 billion" from its prose: the exact 42,212 million, rounded, not a restatement."""
+    unit = 10**8
+    return (later != exact and later % unit == 0 and abs(later - exact) <= unit / 2
+            and abs(later - exact) <= abs(exact) * 0.005)
+
+
 def extract_annual_facts(company_facts: dict, cik: str, fy_map: dict[date, int]) -> tuple[list[Fact], list[str]]:
     """Return (facts, gaps). One tag per metric where possible: the tag covering the most years wins (ties: priority
     order), so changes compare like with like; a year it lacks is filled from the next tag that has it (fetch_metrics
     then refuses to compute a change across the two tags).
 
     Gaps: "metric" when no year has a value, "metric FY2023" when only that year is missing.
-    Restatements: the latest filed value wins.
+    Restatements: the latest filed value wins, unless it is only the earlier one rounded.
     """
     tags = companyfacts_tags(company_facts)
     facts, gaps = [], []
@@ -119,7 +132,7 @@ def extract_annual_facts(company_facts: dict, cik: str, fy_map: dict[date, int])
                 if not _qualifies(e, fy_map):
                     continue
                 end, seen = date.fromisoformat(e["end"]), by_tag.setdefault(tag, {})
-                if end not in seen or e["filed"] > seen[end]["filed"]:
+                if end not in seen or (e["filed"] > seen[end]["filed"] and not _rounds(e["val"], seen[end]["val"])):
                     seen[end] = e
 
         def differs(tag: str) -> bool:

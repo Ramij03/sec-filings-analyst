@@ -1,8 +1,8 @@
 """Filing-text cross-check: is each golden XBRL value also printed in the company's 10-K text?
 
 Golden numeric values come from the same XBRL facts the system reads, so the evals cannot catch ingest picking the
-wrong figure. This looks for each value as the statements print it (USD in millions with separators, e.g. 416,161;
-per-share as written, e.g. 6.08) in the company's ingested 10-K chunks. Not a human review: a value can be missing
+wrong figure. This looks for each value as the statements print it (USD in millions or thousands with separators,
+e.g. 416,161 or 3,909.5; per-share as written, e.g. 6.08) in the company's ingested 10-K chunks. Not a human review: a value can be missing
 from text (rounded differently, or in a part of the filing that is not chunked), so read "not found" as "check by
 hand". No model calls: python -m evals.crosscheck_filing_text
 """
@@ -18,13 +18,14 @@ from evals.golden_schema import ExpectedValue, load_golden
 
 
 def printed_forms(ev: ExpectedValue) -> list[str]:
+    """Without the sign: a loss is printed in parentheses, which the search allows around any number."""
+    v = abs(ev.value)
     if ev.unit == "USD/shares":
-        return [f"{ev.value:.2f}"]
-    millions = ev.value / Decimal(10**6)
-    if millions != millions.to_integral_value():
-        return []  # not a whole number of millions: statements print it some other way
-    m = abs(int(millions))
-    return [f"{m:,}"] + ([f"({m:,})"] if ev.value < 0 else [])
+        return [f"{v:.2f}"]
+    if v % 1000:
+        return [f"{v:,.0f}"]
+    millions = [f"{v / 10**6:,.0f}"] if v % 10**6 == 0 else [f"{v / 10**6:,.1f}"] if v % 10**5 == 0 else []
+    return millions + [f"{v / 1000:,.0f}"]
 
 
 def crosscheck(conn: psycopg.Connection, values: list[ExpectedValue]) -> list[dict]:

@@ -9,10 +9,13 @@ def ev(value, unit="USD", ticker="AAPL"):
 
 
 def test_printed_forms_follow_statement_style():
-    assert printed_forms(ev("416161000000")) == ["416,161"]
-    assert printed_forms(ev("-3708000000")) == ["3,708", "(3,708)"]
+    assert printed_forms(ev("416161000000")) == ["416,161", "416,161,000"]
+    assert printed_forms(ev("-3708000000")) == ["3,708", "3,708,000"]
     assert printed_forms(ev("6.08", "USD/shares")) == ["6.08"]
-    assert printed_forms(ev("1234567")) == []
+    assert printed_forms(ev("-12.33", "USD/shares")) == ["12.33"]  # printed (12.33)
+    assert printed_forms(ev("3909500000")) == ["3,909.5", "3,909,500"]  # millions with a decimal, or thousands
+    assert printed_forms(ev("382263000")) == ["382,263"]
+    assert printed_forms(ev("1234567")) == ["1,234,567"]  # whole dollars
 
 
 def test_crosscheck_finds_values_printed_in_the_filing(seeded_db):

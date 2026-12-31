@@ -62,7 +62,7 @@ async function loadCompanies() {
   try {
     const r = await fetch("/companies");
     const d = await r.json();
-    $("coverage").textContent = `${d.companies.length} large US companies`;
+    $("coverage").textContent = `${d.companies.length} large companies`;
     renderStats(d.companies);
     renderExamples(d.examples);
     renderBuilder(d.companies);

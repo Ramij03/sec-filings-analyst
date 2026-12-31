@@ -95,3 +95,12 @@ def test_too_many_companies_is_refused_with_the_limit():
     many = {f"T{i}": CompanyInfo(f"T{i}", f"Company {i}", [2025], 12) for i in range(8)}
     assert validate_plan(plan(tickers=list(many)[:5]), many).abstain_reason is None
     assert "up to 5 companies" in validate_plan(plan(tickers=list(many)[:6]), many).abstain_reason
+def test_a_fiscal_year_the_planner_dropped_is_not_replaced_by_the_latest():
+    q = "What did Apple say about cloud growth in its {} 10-K?"
+    for year in ("fiscal 2015", "fiscal year 2015", "FY2015", "FY 2015"):
+        out = plan_question(q.format(year), planner(plan(fiscal_years=[])), CATALOG)
+        assert out.abstain_reason == "AAPL filings available: FY2024–FY2026."
+    assert plan_question(q.format("fiscal 2025"), planner(plan(fiscal_years=[])), CATALOG).fiscal_years == [2025]
+    assert plan_question(q.format("latest"), planner(plan(fiscal_years=[])), CATALOG).fiscal_years == [2026]
+    # years the planner did name are its call: "the year before fiscal 2026"
+    assert plan_question(q.format("year before fiscal 2026"), planner(plan(fiscal_years=[2025])), CATALOG).fiscal_years == [2025]

@@ -62,5 +62,5 @@ def test_no_change_across_different_xbrl_tags():
 
 
 def test_value_from_a_later_filing_says_so():
-    (f,) = cite([replace(row("net_income", 2023, "97000000000"), reported_in_fy=2024)])
+    (f,) = cite([replace(row("net_income", 2023, "97200000000"), reported_in_fy=2024)])
     assert f.snippet.endswith("as reported in the FY2024 10-K (may restate the original)")

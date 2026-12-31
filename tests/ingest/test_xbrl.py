@@ -47,7 +47,7 @@ def test_fiscal_year_from_period_end_not_filing_fy(sample):
 def test_latest_filed_value_wins_on_restatement(sample):
     facts, _ = _extract(sample)
     ni_2023 = next(f for f in facts if f.metric == "net_income" and f.fiscal_year == 2023)
-    assert ni_2023.value == Decimal("97000000000")
+    assert ni_2023.value == Decimal("97200000000")
     assert ni_2023.accession == sample.latest_accession
 
 
@@ -187,3 +187,42 @@ def test_a_filing_without_an_sec_label_follows_the_company_s_other_years():  # S
     assert align_fiscal_years({date(2026, 1, 31): 2025}, {**retailer, date(2026, 1, 31): "fiscal 2025"}) == {
         date(2025, 2, 1): 2024, date(2026, 1, 31): 2025}
     assert align_fiscal_years({}, ends) == {}  # nothing to go by
+
+
+@pytest.mark.parametrize("metric, tag", [
+    ("r_and_d", "ResearchAndDevelopmentExpenseExcludingAcquiredInProcessCost"),  # Vertex, Western Digital
+    ("r_and_d", "ResearchAndDevelopmentExpenseSoftwareExcludingAcquiredInProcessCost"),  # Cadence, Take-Two
+    ("operating_cash_flow", "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations"),  # GE HealthCare
+    ("long_term_debt", "LongTermDebtAndCapitalLeaseObligations"),  # Kimberly-Clark, Mondelez, CSX
+])
+def test_wider_or_narrower_tag_only_fills_gaps(sample, metric, tag):
+    def entry(end, val, accn):
+        start = {} if metric == "long_term_debt" else {"start": str(int(end[:4]) - 1) + "-10-01"}
+        return {**start, "end": end, "val": val, "accn": accn, "fy": 2024, "fp": "FY", "form": "10-K", "filed": "2024-11-01"}
+
+    usual = {"r_and_d": "ResearchAndDevelopmentExpense", "long_term_debt": "LongTermDebtNoncurrent",
+             "operating_cash_flow": "NetCashProvidedByUsedInOperatingActivities"}[metric]
+    gaap = sample.facts["facts"]["us-gaap"]
+    for t in ("ResearchAndDevelopmentExpense", "LongTermDebtNoncurrent", "LongTermDebt",
+              "NetCashProvidedByUsedInOperatingActivities"):
+        gaap.pop(t, None)
+    both = [entry("2023-09-30", 5, A24), entry("2024-09-28", 7, A24)]
+    gaap[tag] = {"units": {"USD": both}}
+
+    def values():
+        return {f.fiscal_year: (f.xbrl_tag, int(f.value)) for f in _extract(sample)[0] if f.metric == metric}
+
+    assert values() == {2023: (tag, 5), 2024: (tag, 7)}
+    gaap[usual] = {"units": {"USD": [entry("2024-09-28", 9, A24)]}}  # a different definition: the usual tag wins
+    assert values() == {2023: (tag, 5), 2024: (usual, 9)}
+
+
+@pytest.mark.parametrize("later, kept", [
+    (365_000_000_000, 364_980_000_000),  # "$365 billion" in a later filing's text is the same figure, rounded (CSX)
+    (364_000_000_000, 364_000_000_000),  # not a rounding of it: a restatement
+    (364_985_000_000, 364_985_000_000)])
+def test_a_later_rounded_mention_does_not_replace_the_exact_figure(sample, later, kept):
+    usd = sample.facts["facts"]["us-gaap"]["Assets"]["units"]["USD"]
+    exact = next(e for e in usd if e["end"] == "2024-09-28")
+    usd.append({**exact, "val": later, "filed": "2025-10-31", "accn": "0000320193-25-000079"})
+    assert next(f.value for f in _extract(sample)[0] if f.metric == "total_assets" and f.fiscal_year == 2024) == kept
