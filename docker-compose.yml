@@ -5,7 +5,7 @@ services:
       POSTGRES_USER: filings
       POSTGRES_PASSWORD: filings
       POSTGRES_DB: filings
-    ports: ["5433:5432"]
+    ports: ["${DB_PORT:-5433}:5432"]
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./docker/init-test-db.sql:/docker-entrypoint-initdb.d/init-test-db.sql

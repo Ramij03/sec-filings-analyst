@@ -8,7 +8,7 @@ Status, results and how to run: `README.md`. Design: `docs/superpowers/specs/`. 
 ## Commands
 
 ```bash
-open -a Docker && docker compose up -d       # Postgres 17 + pgvector on localhost:5433 (dbs filings, filings_test)
+open -a Docker && docker compose up -d       # Postgres 17 + pgvector on localhost:$DB_PORT (.env, default 5433; dbs filings, filings_test)
 uv sync --extra local                         # plain `uv sync` removes the local embedding/reranker models
 uv run pytest -q                              # all tests; needs the db container
 uv run ask "What was Apple's revenue in fiscal 2025?"

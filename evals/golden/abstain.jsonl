@@ -1,5 +1,5 @@
-{"id": "abs-not-ingested-costco", "kind": "abstain", "question": "What was Costco's revenue in fiscal 2024?", "should_abstain": true}
-{"id": "abs-not-ingested-netflix", "kind": "abstain", "question": "How many subscribers did Netflix report in its latest 10-K?", "should_abstain": true}
+{"id": "abs-not-ingested-exxon", "kind": "abstain", "question": "What was Exxon Mobil's revenue in fiscal 2024?", "should_abstain": true}
+{"id": "abs-not-ingested-spotify", "kind": "abstain", "question": "How many subscribers did Spotify report in its latest annual report?", "should_abstain": true}
 {"id": "abs-not-ingested-ford", "kind": "abstain", "question": "What risks did Ford list about EV demand?", "should_abstain": true}
 {"id": "abs-not-ingested-pfizer", "kind": "abstain", "question": "Compare Pfizer's and Merck's R&D spending.", "should_abstain": true}
 {"id": "abs-year-aapl-2010", "kind": "abstain", "question": "What was Apple's revenue in fiscal 2010?", "should_abstain": true}
